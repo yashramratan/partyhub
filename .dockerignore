@@ -6,3 +6,6 @@ client/android
 *.apk
 .git
 .env
+
+*.tsbuildinfo
+**/*.tsbuildinfo
