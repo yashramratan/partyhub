@@ -9,6 +9,7 @@ export interface WavelengthMarker {
 }
 
 interface WavelengthDialProps {
+  variant?: "mobile" | "tv";
   theme?: string;
   leftLabel: string;
   rightLabel: string;
@@ -31,6 +32,7 @@ export const PLAYER_MARKER_COLORS = [
 ];
 
 export const WavelengthDial: React.FC<WavelengthDialProps> = ({
+  variant = "mobile",
   theme,
   leftLabel,
   rightLabel,
@@ -65,11 +67,27 @@ export const WavelengthDial: React.FC<WavelengthDialProps> = ({
   const hasMarkers = markers.length > 0;
 
   return (
-    <div className="flex flex-col items-center w-full space-y-2">
+    <div className="flex flex-col items-center w-full space-y-2.5">
       {theme && (
-        <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider bg-teal-500/20 text-teal-400 border border-teal-500/40">
-          Thema: {theme}
-        </span>
+        <div
+          className="w-full max-w-md px-4 py-2.5 rounded-2xl border-2 text-center shadow-lg"
+          style={{
+            backgroundColor: "rgba(20, 184, 166, 0.16)",
+            borderColor: "#14b8a6",
+            boxShadow: "0 0 24px rgba(20, 184, 166, 0.25)"
+          }}
+        >
+          <div className="text-[10px] font-extrabold uppercase tracking-widest text-teal-300">
+            Onderwerp / Thema
+          </div>
+          <div
+            className={`font-display font-bold text-white leading-tight ${
+              variant === "tv" ? "text-3xl xl:text-4xl" : "text-2xl sm:text-3xl"
+            }`}
+          >
+            {theme}
+          </div>
+        </div>
       )}
 
       <svg width={size} height={size * 0.62} viewBox={`0 0 ${size} ${size * 0.62}`}>
@@ -128,9 +146,13 @@ export const WavelengthDial: React.FC<WavelengthDialProps> = ({
         )}
       </svg>
 
-      <div className="flex justify-between w-full max-w-xs text-xs sm:text-sm font-bold px-2 -mt-2">
-        <span className="text-cyan-400">◀ {leftLabel}</span>
-        <span className="text-amber-400">{rightLabel} ▶</span>
+      <div
+        className={`flex justify-between items-center gap-3 w-full px-2 -mt-1 font-display font-bold ${
+          variant === "tv" ? "max-w-xl text-2xl xl:text-3xl" : "max-w-sm text-base sm:text-lg"
+        }`}
+      >
+        <span className="text-cyan-400 text-left">◀ {leftLabel}</span>
+        <span className="text-amber-400 text-right">{rightLabel} ▶</span>
       </div>
 
       {revealedTarget !== null && (

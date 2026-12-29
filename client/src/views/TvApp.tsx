@@ -1,35 +1,45 @@
 import React, { useEffect, useState } from "react";
-import { Trophy, Zap } from "lucide-react";
+import { Monitor, Smartphone, Trophy, Zap } from "lucide-react";
 import type { Socket } from "socket.io-client";
 import { SpinnerWheel } from "../components/SpinnerWheel";
 import { TactileButton } from "../components/TactileButton";
 import { PLAYER_MARKER_COLORS, WavelengthDial } from "../components/WavelengthDial";
+import { CAST_NAMESPACE } from "../lib/cast";
 import { useKeepAwake } from "../lib/keepAwake";
 import { generateQrDataUrl } from "../lib/qr";
 import { createPartySocket, type RoomSnapshot } from "../lib/socket";
 
+function isCastReceiverDevice(): boolean {
+  const ua = navigator.userAgent || "";
+  const params = new URLSearchParams(window.location.search);
+  return /CrKey/i.test(ua) || params.get("cast") === "1";
+}
+
 export const TvApp: React.FC = () => {
   const params = new URLSearchParams(window.location.search);
   const initialRoom = (params.get("room") || "").toUpperCase();
+  const [serverOrigin, setServerOrigin] = useState<string>(window.location.origin);
   const [roomCode, setRoomCode] = useState(initialRoom);
   const [room, setRoom] = useState<RoomSnapshot | null>(null);
   const [socket, setSocket] = useState<Socket | null>(null);
   const [qrUrl, setQrUrl] = useState("");
   const [error, setError] = useState("");
+  const [castReady, setCastReady] = useState(false);
   const [spinTrigger, setSpinTrigger] = useState<{ token: number; targetLetter: string } | null>(null);
 
   useKeepAwake(Boolean(room));
 
   useEffect(() => {
-    const s = createPartySocket(window.location.origin);
+    const s = createPartySocket(serverOrigin);
     setSocket(s);
     s.on("room_state", (snap: RoomSnapshot) => setRoom(snap));
     s.on("ppp_spin_started", (data: { targetLetter: string }) => {
       setSpinTrigger({ token: Date.now() + Math.random(), targetLetter: data.targetLetter });
     });
 
-    if (initialRoom) {
-      s.emit("join_tv", { code: initialRoom }, (res: { ok: boolean; room?: RoomSnapshot; reason?: string }) => {
+    const targetCode = roomCode || initialRoom;
+    if (targetCode) {
+      s.emit("join_tv", { code: targetCode }, (res: { ok: boolean; room?: RoomSnapshot; reason?: string }) => {
         if (res?.ok && res.room) setRoom(res.room);
         else setError(res?.reason ?? "Kamer niet gevonden.");
       });
@@ -39,7 +49,77 @@ export const TvApp: React.FC = () => {
       s.disconnect();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [serverOrigin]);
+
+  // Official Google Cast Web Receiver SDK (loaded only when opened on a Cast device)
+  useEffect(() => {
+    if (!isCastReceiverDevice()) return;
+    let cancelled = false;
+
+    const startReceiver = () => {
+      if (cancelled) return;
+      const w = window as unknown as {
+        cast?: {
+          framework?: {
+            CastReceiverContext?: {
+              getInstance: () => {
+                addCustomMessageListener: (
+                  ns: string,
+                  cb: (ev: { data: unknown }) => void
+                ) => void;
+                start: (opts: { disableIdleTimeout?: boolean }) => void;
+              };
+            };
+          };
+        };
+      };
+      const ctx = w.cast?.framework?.CastReceiverContext?.getInstance();
+      if (!ctx) return;
+
+      ctx.addCustomMessageListener(CAST_NAMESPACE, (event) => {
+        try {
+          const raw = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
+          const payload = raw as { roomCode?: string; serverUrl?: string };
+          if (payload?.serverUrl) {
+            setServerOrigin(payload.serverUrl.replace(/\/+$/, ""));
+          }
+          if (payload?.roomCode) {
+            const code = payload.roomCode.trim().toUpperCase();
+            setRoomCode(code);
+            socket?.emit(
+              "join_tv",
+              { code },
+              (res: { ok: boolean; room?: RoomSnapshot; reason?: string }) => {
+                if (res?.ok && res.room) setRoom(res.room);
+              }
+            );
+          }
+        } catch {
+          // ignore malformed Cast messages
+        }
+      });
+
+      ctx.start({ disableIdleTimeout: true });
+      setCastReady(true);
+    };
+
+    const existing = document.querySelector('script[data-cast-caf="1"]');
+    if (existing) {
+      startReceiver();
+      return;
+    }
+
+    const script = document.createElement("script");
+    script.src = "//www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js";
+    script.async = true;
+    script.dataset.castCaf = "1";
+    script.onload = startReceiver;
+    document.head.appendChild(script);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [socket]);
 
   useEffect(() => {
     if (!room) return;
@@ -59,11 +139,14 @@ export const TvApp: React.FC = () => {
 
   if (!room) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-6">
+      <div className="min-h-screen flex flex-col items-center justify-between p-6">
+        <div />
         <form onSubmit={connectRoom} className="arcade-card p-8 max-w-md w-full text-center space-y-4">
           <h1 className="font-display text-4xl font-bold text-cyan-400">PartyHub TV</h1>
           <p className="text-sm" style={{ color: "var(--text-muted)" }}>
-            Voer de 4-letter kamercode van de host in
+            {castReady
+              ? "Chromecast verbonden — wachten op kamercode van de host..."
+              : "Voer de 4-letter kamercode van de host in"}
           </p>
           <input
             type="text"
@@ -79,6 +162,25 @@ export const TvApp: React.FC = () => {
             Verbind TV →
           </TactileButton>
         </form>
+
+        <div className="flex flex-wrap items-center justify-center gap-3 text-xs pt-4" style={{ color: "var(--text-muted)" }}>
+          <span>Toch meespelen of hosten op dit scherm?</span>
+          <a
+            href="/?mode=hub"
+            onClick={() => sessionStorage.setItem("ph_force_hub", "1")}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border font-bold hover:text-cyan-400"
+            style={{ borderColor: "var(--border-glass)" }}
+          >
+            <Monitor className="w-3.5 h-3.5" /> Host-hub openen
+          </a>
+          <a
+            href="/play"
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border font-bold hover:text-cyan-400"
+            style={{ borderColor: "var(--border-glass)" }}
+          >
+            <Smartphone className="w-3.5 h-3.5" /> Meespelen (/play)
+          </a>
+        </div>
       </div>
     );
   }
@@ -353,6 +455,7 @@ export const TvApp: React.FC = () => {
                 )}
 
                 <WavelengthDial
+                  variant="tv"
                   theme={st.theme}
                   leftLabel={st.leftLabel}
                   rightLabel={st.rightLabel}

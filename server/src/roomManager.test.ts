@@ -13,6 +13,7 @@ import {
   submitWavelengthHint,
   submitWavelengthPlayerGuess
 } from "./engines/wavelengthEngine.js";
+import { IpRateLimiter } from "./rateLimiter.js";
 import { RoomManager } from "./roomManager.js";
 
 test("host can join, rename, and leave room.players without duplicating", () => {
@@ -139,4 +140,52 @@ test("wavelength supports custom themes, group multi-guess, 1v1 mode, and force 
   // Force advance past round 2 marks finished = true
   const afterForce = forceAdvanceWavelength(room)!;
   assert.equal(afterForce.finished, true);
+});
+
+test("host_reconnect restores host and hostPlayerId, and cleanupStaleRooms enforces 2h TTL", () => {
+  const manager = new RoomManager();
+  const room = manager.createRoom("old-host-sock");
+  const hostJoin = manager.setHostPlayer(room, "HostNaam", "old-host-sock");
+  const p2 = manager.addOrReconnectPlayer(room, "Speler2", "sock-2");
+  assert.ok(hostJoin.ok && p2.ok);
+  if (!hostJoin.ok || !p2.ok) return;
+
+  initMostLikely(room, true);
+  p2.player.score = 5;
+
+  // Wrong token fails
+  const bad = manager.reconnectHost(room.code, "wrong-token", "new-host-sock");
+  assert.equal(bad.ok, false);
+
+  // Valid token restores host socket and host player
+  const okRes = manager.reconnectHost(room.code, room.hostToken, "new-host-sock");
+  assert.equal(okRes.ok, true);
+  if (!okRes.ok) return;
+  assert.equal(okRes.room.hostSocketId, "new-host-sock");
+  assert.equal(okRes.room.players.get(hostJoin.player.id)?.socketId, "new-host-sock");
+  assert.equal(okRes.room.players.get(p2.player.id)?.score, 5);
+
+  // Room TTL cleanup (2h)
+  const freshRoom = manager.createRoom("fresh-sock");
+  const now = Date.now();
+  room.lastActivityAt = now - 2 * 60 * 60 * 1000 - 1000;
+  freshRoom.lastActivityAt = now - 60 * 1000;
+
+  const removed = manager.cleanupStaleRooms(2 * 60 * 60 * 1000, now);
+  assert.equal(removed, 1);
+  assert.equal(manager.getRoom(room.code), undefined);
+  assert.ok(manager.getRoom(freshRoom.code));
+});
+
+test("IpRateLimiter allows 20 attempts per minute and blocks 21st", () => {
+  const limiter = new IpRateLimiter(20, 60_000);
+  const t0 = 1_000_000;
+  for (let i = 0; i < 20; i++) {
+    assert.equal(limiter.allow("1.2.3.4", t0 + i * 10), true);
+  }
+  assert.equal(limiter.allow("1.2.3.4", t0 + 500), false);
+  // Different IP still allowed
+  assert.equal(limiter.allow("5.6.7.8", t0 + 500), true);
+  // After 60s window expires, 1.2.3.4 is allowed again
+  assert.equal(limiter.allow("1.2.3.4", t0 + 61_000), true);
 });

@@ -84,6 +84,7 @@ export interface CustomItemsMap {
 export interface ContentStoreData {
   version: 2;
   disabledCategories: Partial<Record<GameId, string[]>>;
+  deletedBuiltInIds?: Partial<Record<GameId, string[]>>;
   customItems: CustomItemsMap;
 }
 
@@ -110,6 +111,7 @@ export function loadContentStore(): ContentStoreData {
       return {
         version: 2,
         disabledCategories: parsed.disabledCategories ?? {},
+        deletedBuiltInIds: parsed.deletedBuiltInIds ?? {},
         customItems: {
           ...emptyCustomItems(),
           ...(parsed.customItems ?? {})
@@ -144,6 +146,7 @@ export function loadContentStore(): ContentStoreData {
     const initial: ContentStoreData = {
       version: 2,
       disabledCategories: {},
+      deletedBuiltInIds: {},
       customItems: migrated
     };
     saveContentStore(initial);
@@ -152,6 +155,7 @@ export function loadContentStore(): ContentStoreData {
     return {
       version: 2,
       disabledCategories: {},
+      deletedBuiltInIds: {},
       customItems: emptyCustomItems()
     };
   }
@@ -212,7 +216,10 @@ export function getCategoriesForGame(
   gameId: GameId,
   store: ContentStoreData
 ): Array<{ name: string; count: number; enabled: boolean }> {
-  const builtIn = getBuiltInItems(gameId) as Array<Record<string, unknown>>;
+  const deletedIds = new Set(store.deletedBuiltInIds?.[gameId] ?? []);
+  const builtIn = (getBuiltInItems(gameId) as unknown as Array<Record<string, unknown>>).filter(
+    (item) => !deletedIds.has(String(item.id))
+  );
   const custom = (store.customItems[gameId] ?? []) as unknown as Array<Record<string, unknown>>;
   const disabled = new Set(store.disabledCategories[gameId] ?? []);
   const counts = new Map<string, number>();
@@ -234,7 +241,10 @@ export function getEffectivePool<T = Record<string, unknown>>(
   store: ContentStoreData,
   selectedCategories?: string[]
 ): T[] {
-  const builtIn = getBuiltInItems(gameId) as Array<Record<string, unknown>>;
+  const deletedIds = new Set(store.deletedBuiltInIds?.[gameId] ?? []);
+  const builtIn = (getBuiltInItems(gameId) as unknown as Array<Record<string, unknown>>).filter(
+    (item) => !deletedIds.has(String(item.id))
+  );
   const custom = (store.customItems[gameId] ?? []) as unknown as Array<Record<string, unknown>>;
   const all = [...builtIn, ...custom];
   const disabled = new Set(store.disabledCategories[gameId] ?? []);
@@ -344,6 +354,46 @@ export function deleteCustomItemFromStore(
   return next;
 }
 
+export function deleteBuiltInItemInStore(
+  store: ContentStoreData,
+  gameId: GameId,
+  id: string
+): ContentStoreData {
+  const current = new Set(store.deletedBuiltInIds?.[gameId] ?? []);
+  current.add(id);
+  const next: ContentStoreData = {
+    ...store,
+    deletedBuiltInIds: {
+      ...(store.deletedBuiltInIds ?? {}),
+      [gameId]: Array.from(current)
+    }
+  };
+  saveContentStore(next);
+  return next;
+}
+
+export function restoreBuiltInItemsInStore(
+  store: ContentStoreData,
+  gameId: GameId
+): ContentStoreData {
+  const next: ContentStoreData = {
+    ...store,
+    deletedBuiltInIds: {
+      ...(store.deletedBuiltInIds ?? {}),
+      [gameId]: []
+    }
+  };
+  saveContentStore(next);
+  return next;
+}
+
+export function getDeletedBuiltInCount(
+  store: ContentStoreData,
+  gameId: GameId
+): number {
+  return store.deletedBuiltInIds?.[gameId]?.length ?? 0;
+}
+
 export function exportContentJson(store = loadContentStore()): string {
   return JSON.stringify(
     {
@@ -366,6 +416,7 @@ export function importContentJson(
       data?: Partial<ContentStoreData>;
       customItems?: Partial<CustomItemsMap>;
       disabledCategories?: Partial<Record<GameId, string[]>>;
+      deletedBuiltInIds?: Partial<Record<GameId, string[]>>;
     };
     const sourceData = parsed.data ?? parsed;
     if (!sourceData || typeof sourceData !== "object" || !sourceData.customItems) {
@@ -373,9 +424,19 @@ export function importContentJson(
     }
 
     const nextCustom: CustomItemsMap = { ...currentStore.customItems };
+    const nextDeleted: Partial<Record<GameId, string[]>> = {
+      ...(currentStore.deletedBuiltInIds ?? {})
+    };
     let importedCount = 0;
 
     (Object.keys(emptyCustomItems()) as GameId[]).forEach((gid) => {
+      const incomingDeleted = sourceData.deletedBuiltInIds?.[gid];
+      if (Array.isArray(incomingDeleted)) {
+        nextDeleted[gid] = Array.from(
+          new Set([...(nextDeleted[gid] ?? []), ...incomingDeleted.map(String)])
+        );
+      }
+
       const incoming = sourceData.customItems?.[gid];
       if (!Array.isArray(incoming)) return;
       const existing = nextCustom[gid] as unknown as Array<Record<string, unknown>>;
@@ -405,6 +466,7 @@ export function importContentJson(
         ...currentStore.disabledCategories,
         ...(sourceData.disabledCategories ?? {})
       },
+      deletedBuiltInIds: nextDeleted,
       customItems: nextCustom
     };
     saveContentStore(nextStore);

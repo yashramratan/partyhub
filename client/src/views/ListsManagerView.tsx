@@ -1,15 +1,18 @@
 import React, { useMemo, useRef, useState } from "react";
-import { Check, Download, Pencil, Plus, Search, Trash2, Upload, X } from "lucide-react";
+import { Check, Download, Pencil, Plus, RotateCcw, Search, Trash2, Upload, X } from "lucide-react";
 import {
   addCustomItemToStore,
+  deleteBuiltInItemInStore,
   deleteCustomItemFromStore,
   enableAllCategoriesInStore,
   exportContentJson,
   getBuiltInItems,
   getCategoriesForGame,
+  getDeletedBuiltInCount,
   getItemCategory,
   importContentJson,
   loadContentStore,
+  restoreBuiltInItemsInStore,
   toggleCategoryInStore,
   updateCustomItemInStore,
   type ContentStoreData
@@ -64,9 +67,16 @@ export const ListsManagerView: React.FC<ListsManagerViewProps> = ({
     [selectedGame, store]
   );
 
-  const builtInItems = useMemo(
-    () => getBuiltInItems(selectedGame) as Array<Record<string, unknown>>,
-    [selectedGame]
+  const builtInItems = useMemo(() => {
+    const deleted = new Set(store.deletedBuiltInIds?.[selectedGame] ?? []);
+    return (getBuiltInItems(selectedGame) as unknown as Array<Record<string, unknown>>).filter(
+      (it) => !deleted.has(String(it.id))
+    );
+  }, [selectedGame, store]);
+
+  const deletedCount = useMemo(
+    () => getDeletedBuiltInCount(store, selectedGame),
+    [store, selectedGame]
   );
 
   const customItems = useMemo(
@@ -462,6 +472,26 @@ export const ListsManagerView: React.FC<ListsManagerViewProps> = ({
           />
         </div>
 
+        {deletedCount > 0 && (
+          <div className="flex items-center justify-between px-3 py-2 rounded-xl border border-amber-500/40 bg-amber-500/10 text-xs">
+            <span className="font-bold text-amber-300">
+              {deletedCount} standaarditem(s) verwijderd
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                sfx.tap();
+                commitStore(restoreBuiltInItemsInStore(store, selectedGame));
+                setStatusMsg("Standaardlijst hersteld!");
+                setTimeout(() => setStatusMsg(""), 2500);
+              }}
+              className="inline-flex items-center gap-1 font-extrabold text-amber-400 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" /> Herstel standaardlijst
+            </button>
+          </div>
+        )}
+
         <div className="space-y-1.5 max-h-96 overflow-y-auto">
           {combinedItems.map((it) => {
             const isCustom = Boolean(it._isCustom);
@@ -483,8 +513,8 @@ export const ListsManagerView: React.FC<ListsManagerViewProps> = ({
                     </span>
                   </div>
                 </div>
-                {isCustom && (
-                  <div className="flex items-center gap-1 shrink-0">
+                <div className="flex items-center gap-1 shrink-0">
+                  {isCustom && (
                     <button
                       type="button"
                       onClick={() => startEditing(it)}
@@ -493,19 +523,23 @@ export const ListsManagerView: React.FC<ListsManagerViewProps> = ({
                     >
                       <Pencil className="w-3.5 h-3.5" />
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        sfx.tap();
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sfx.tap();
+                      if (isCustom) {
                         commitStore(deleteCustomItemFromStore(store, selectedGame, String(it.id)));
-                      }}
-                      aria-label="Verwijder"
-                      className="p-1.5 rounded-lg text-rose-400 hover:bg-rose-500/20 cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                )}
+                      } else {
+                        commitStore(deleteBuiltInItemInStore(store, selectedGame, String(it.id)));
+                      }
+                    }}
+                    aria-label="Verwijder"
+                    className="p-1.5 rounded-lg text-rose-400 hover:bg-rose-500/20 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
             );
           })}

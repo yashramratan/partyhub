@@ -1,7 +1,11 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { App as CapApp } from "@capacitor/app";
+import { Capacitor } from "@capacitor/core";
 import { StatusBar, Style } from "@capacitor/status-bar";
+import { AlertTriangle, Cast } from "lucide-react";
 import type { Socket } from "socket.io-client";
 import { ArcadeShell } from "./components/ArcadeShell";
+import { TactileButton } from "./components/TactileButton";
 import { BlufQuizGame } from "./games/blufquiz/BlufQuizGame";
 import { HeadsUpGame } from "./games/headsup/HeadsUpGame";
 import { InfiltrantGame } from "./games/infiltrant/InfiltrantGame";
@@ -11,10 +15,18 @@ import { PubQuizGame } from "./games/pubquiz/PubQuizGame";
 import { WavelengthGame } from "./games/wavelength/WavelengthGame";
 import { WoordRushGame } from "./games/woordrush/WoordRushGame";
 import { sfx } from "./lib/audio";
+import { usePartyCast } from "./lib/cast";
 import { GAMES_META, type GameId } from "./lib/gamesMeta";
 import { haptics } from "./lib/haptics";
 import { useKeepAwake } from "./lib/keepAwake";
-import { checkServerHealth, createPartySocket, type HostSecretPayload, type RoomSnapshot } from "./lib/socket";
+import {
+  checkServerHealth,
+  CLIENT_PROTOCOL_VERSION,
+  createPartySocket,
+  type HostSecretPayload,
+  type RoomSnapshot,
+  type ServerInfo
+} from "./lib/socket";
 import { loadSettings, saveSettings, type AppSettings } from "./lib/storage";
 import { HubHome } from "./views/HubHome";
 import { ListsManagerView } from "./views/ListsManagerView";
@@ -22,11 +34,35 @@ import { PlayApp } from "./views/PlayApp";
 import { SettingsView } from "./views/SettingsView";
 import { TvApp } from "./views/TvApp";
 
+const LS_HOST_ROOM = "ph_host_room";
+const LS_HOST_TOKEN = "ph_host_token";
+
+function isTvOrDesktopBrowser(): boolean {
+  if (Capacitor.isNativePlatform()) return false;
+  const ua = navigator.userAgent || "";
+  const isSmartTv = /SmartTV|Tizen|Web0S|WebOS|BRAVIA|AndroidTV|GoogleTV|AppleTV|Roku|Viera|CrKey/i.test(ua);
+  if (isSmartTv) return true;
+  const wideViewport = window.innerWidth >= 1024;
+  const coarsePointer = window.matchMedia?.("(pointer: coarse)")?.matches ?? false;
+  return wideViewport && !coarsePointer;
+}
+
 export function App() {
-  // Route /play and /tv directly for browser players and Smart TVs
   const pathname = window.location.pathname.toLowerCase();
   if (pathname.startsWith("/play")) return <PlayApp />;
   if (pathname.startsWith("/tv")) return <TvApp />;
+
+  const search = new URLSearchParams(window.location.search);
+  if (search.get("mode") === "hub") {
+    sessionStorage.setItem("ph_force_hub", "1");
+  } else if (
+    !Capacitor.isNativePlatform() &&
+    sessionStorage.getItem("ph_force_hub") !== "1" &&
+    isTvOrDesktopBrowser()
+  ) {
+    window.history.replaceState(null, "", "/tv" + window.location.search);
+    return <TvApp />;
+  }
 
   return <HostHubApp />;
 }
@@ -41,9 +77,12 @@ const HostHubApp: React.FC = () => {
   const [socket, setSocket] = useState<Socket | null>(null);
   const [room, setRoom] = useState<RoomSnapshot | null>(null);
   const [hostSecret, setHostSecret] = useState<HostSecretPayload | null>(null);
+  const [serverUpdateRequired, setServerUpdateRequired] = useState<string | null>(null);
+  const [confirmExitOpen, setConfirmExitOpen] = useState(false);
   const [stickyBottom, setStickyBottom] = useState<React.ReactNode>(null);
 
   useKeepAwake(activeView !== "home" && activeView !== "settings" && activeView !== "lists");
+  const cast = usePartyCast(room?.code ?? null, settings.serverUrl, settings.castAppId);
 
   useEffect(() => {
     sfx.enabled = settings.soundEnabled;
@@ -67,6 +106,24 @@ const HostHubApp: React.FC = () => {
     };
   }, [settings.serverUrl]);
 
+  const attemptHostReconnect = useCallback((s: Socket) => {
+    const code = localStorage.getItem(LS_HOST_ROOM);
+    const hostToken = localStorage.getItem(LS_HOST_TOKEN);
+    if (!code || !hostToken) return;
+    s.emit(
+      "host_reconnect",
+      { code, hostToken },
+      (res: { ok: boolean; room?: RoomSnapshot }) => {
+        if (res?.ok && res.room) {
+          setRoom(res.room);
+        } else {
+          localStorage.removeItem(LS_HOST_ROOM);
+          localStorage.removeItem(LS_HOST_TOKEN);
+        }
+      }
+    );
+  }, []);
+
   useEffect(() => {
     if (!serverOnline) {
       socket?.disconnect();
@@ -77,11 +134,32 @@ const HostHubApp: React.FC = () => {
     }
     const s = createPartySocket(settings.serverUrl);
     setSocket(s);
+
+    s.on("connect", () => {
+      attemptHostReconnect(s);
+    });
+    s.on("server_info", (info: ServerInfo) => {
+      if (info && info.minClientVersion > CLIENT_PROTOCOL_VERSION) {
+        setServerUpdateRequired(info.serverVersion || "nieuwe versie");
+      } else {
+        setServerUpdateRequired(null);
+      }
+    });
     s.on("room_state", (snap: RoomSnapshot) => setRoom(snap));
     s.on("private_secret", (payload: { game: string; secret?: unknown; target?: number | null }) => {
       setHostSecret({ game: payload.game, data: payload.secret ?? payload.target ?? null });
     });
+
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        if (!s.connected) s.connect();
+        else attemptHostReconnect(s);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+
     return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
       s.disconnect();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -89,9 +167,42 @@ const HostHubApp: React.FC = () => {
 
   const ensureRoom = useCallback(() => {
     if (!socket || room) return;
-    socket.emit("create_room", {}, (res: { ok: boolean; room?: RoomSnapshot }) => {
-      if (res?.ok && res.room) setRoom(res.room);
-    });
+    const savedCode = localStorage.getItem(LS_HOST_ROOM);
+    const savedToken = localStorage.getItem(LS_HOST_TOKEN);
+
+    const createFresh = () => {
+      socket.emit(
+        "create_room",
+        {},
+        (res: { ok: boolean; hostToken?: string; room?: RoomSnapshot }) => {
+          if (res?.ok && res.room) {
+            if (res.hostToken) {
+              localStorage.setItem(LS_HOST_ROOM, res.room.code);
+              localStorage.setItem(LS_HOST_TOKEN, res.hostToken);
+            }
+            setRoom(res.room);
+          }
+        }
+      );
+    };
+
+    if (savedCode && savedToken) {
+      socket.emit(
+        "host_reconnect",
+        { code: savedCode, hostToken: savedToken },
+        (res: { ok: boolean; room?: RoomSnapshot }) => {
+          if (res?.ok && res.room) {
+            setRoom(res.room);
+          } else {
+            localStorage.removeItem(LS_HOST_ROOM);
+            localStorage.removeItem(LS_HOST_TOKEN);
+            createFresh();
+          }
+        }
+      );
+    } else {
+      createFresh();
+    }
   }, [socket, room]);
 
   const kickPlayer = useCallback(
@@ -160,7 +271,7 @@ const HostHubApp: React.FC = () => {
       ? "Lijsten & Vragen"
       : activeMeta?.title ?? "PartyHub";
 
-  const goBack = () => {
+  const goBack = useCallback(() => {
     if (activeView === "lists" && listsReturnGame) {
       const target = listsReturnGame;
       setListsReturnGame(null);
@@ -173,7 +284,61 @@ const HostHubApp: React.FC = () => {
     setStickyBottom(null);
     setListsReturnGame(null);
     setActiveView("home");
-  };
+  }, [activeView, listsReturnGame, room, socket]);
+
+  // Android hardware / gesture back button handling
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    let cancelled = false;
+    let handle: { remove: () => Promise<void> } | null = null;
+
+    CapApp.addListener("backButton", () => {
+      if (cancelled) return;
+      if (confirmExitOpen) {
+        setConfirmExitOpen(false);
+        return;
+      }
+      if (activeView === "home") {
+        CapApp.exitApp();
+      } else if (activeView === "settings" || activeView === "lists") {
+        goBack();
+      } else {
+        setConfirmExitOpen(true);
+      }
+    })
+      .then((h) => {
+        if (cancelled) h.remove();
+        else handle = h;
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+      handle?.remove().catch(() => {});
+    };
+  }, [activeView, confirmExitOpen, goBack]);
+
+  const castButton =
+    cast.available && (activeMeta?.isOnline || Boolean(room)) ? (
+      <button
+        type="button"
+        aria-label="Cast naar TV"
+        title={cast.connected ? `Verbonden met ${cast.deviceName ?? "TV"}` : "Cast naar TV"}
+        onClick={() => {
+          sfx.tap();
+          haptics.light();
+          cast.openCastDialog();
+        }}
+        className="w-10 h-10 rounded-xl flex items-center justify-center border cursor-pointer active:scale-95 transition-transform"
+        style={{
+          backgroundColor: cast.connected ? "rgba(0, 212, 255, 0.2)" : "var(--bg-card)",
+          borderColor: cast.connected ? "#00d4ff" : "var(--border-glass)",
+          color: cast.connected ? "#00d4ff" : "var(--text-primary)"
+        }}
+      >
+        <Cast className="w-4 h-4" />
+      </button>
+    ) : null;
 
   const openListsFor = (gameId: GameId, returnToGame = true) => {
     setListsInitialGame(gameId);
@@ -195,8 +360,45 @@ const HostHubApp: React.FC = () => {
         updateSettings({ ...settings, theme: settings.theme === "dark" ? "light" : "dark" })
       }
       serverOnline={activeView === "home" || activeMeta?.isOnline ? serverOnline : undefined}
+      rightSlot={castButton}
       stickyBottom={stickyBottom}
     >
+      {serverUpdateRequired && (
+        <div className="arcade-card p-3.5 mb-4 border-amber-500/50 bg-amber-500/15 flex items-center gap-3 text-xs">
+          <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0" />
+          <div>
+            <div className="font-bold text-amber-300">Nieuwe PartyHub-update beschikbaar (server v{serverUpdateRequired})</div>
+            <div style={{ color: "var(--text-muted)" }}>
+              Installeer de nieuwste APK voor volledige compatibiliteit.
+            </div>
+          </div>
+        </div>
+      )}
+
+      {confirmExitOpen && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="arcade-card p-5 max-w-sm w-full space-y-4 text-center">
+            <h2 className="font-display text-xl font-bold">Spel verlaten?</h2>
+            <p className="text-sm" style={{ color: "var(--text-muted)" }}>
+              Weet je zeker dat je het spel wilt verlaten en terug wilt naar het menu?
+            </p>
+            <div className="grid grid-cols-2 gap-2.5">
+              <TactileButton variant="neutral" onClick={() => setConfirmExitOpen(false)}>
+                Annuleren
+              </TactileButton>
+              <TactileButton
+                variant="coral"
+                onClick={() => {
+                  setConfirmExitOpen(false);
+                  goBack();
+                }}
+              >
+                Verlaten
+              </TactileButton>
+            </div>
+          </div>
+        </div>
+      )}
       {activeView === "home" && (
         <HubHome
           serverOnline={serverOnline}

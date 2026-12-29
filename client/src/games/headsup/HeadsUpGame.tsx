@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Motion } from "@capacitor/motion";
 import { BookOpen, Check, Play, RotateCcw, Smartphone, X } from "lucide-react";
 import { SegmentedControl } from "../../components/SegmentedControl";
 import { TactileButton } from "../../components/TactileButton";
@@ -109,36 +108,6 @@ export const HeadsUpGame: React.FC<{
     return () => clearInterval(id);
   }, [phase, duration]);
 
-  // @capacitor/motion tilt listener
-  useEffect(() => {
-    if (phase !== "play") return;
-    let removeHandle: { remove: () => Promise<void> } | null = null;
-    let cancelled = false;
-
-    Motion.addListener("accel", (event) => {
-      if (cancelled) return;
-      const z = event.accelerationIncludingGravity?.z ?? 0;
-      if (z > 6.8) {
-        handleAnswer(true);
-      } else if (z < -6.8) {
-        handleAnswer(false);
-      }
-    })
-      .then((handle) => {
-        if (cancelled) handle.remove();
-        else removeHandle = handle;
-      })
-      .catch(() => {
-        // Swipe & tap fallback remain active
-      });
-
-    return () => {
-      cancelled = true;
-      removeHandle?.remove().catch(() => {});
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, idx, deck]);
-
   useEffect(() => {
     if (phase === "setup") {
       setStickyBottom(
@@ -161,7 +130,7 @@ export const HeadsUpGame: React.FC<{
             <Smartphone className="w-4 h-4" /> Zo werkt Guess Who:
           </div>
           <p className="text-xs leading-relaxed" style={{ color: "var(--text-muted)" }}>
-            Het scherm draait automatisch naar <strong>landscape</strong>. Kantel naar voren voor <strong>Goed (+1)</strong> of naar achteren voor <strong>Pas</strong> — óf <strong>swipe naar rechts/links</strong> (of tik links/rechts).
+            Het scherm draait automatisch naar <strong>landscape</strong>. <strong>Swipe naar rechts</strong> (of tik rechts) voor <strong>Goed (+1)</strong> en <strong>swipe naar links</strong> (of tik links) voor <strong>Pas</strong>.
           </p>
         </div>
 
@@ -310,7 +279,7 @@ export const HeadsUpGame: React.FC<{
         </div>
 
         <div className="text-center text-xs text-slate-400 safe-bottom">
-          Kantel of swipe naar rechts = Goed · Kantel of swipe naar links = Pas
+          Swipe naar rechts = Goed · Swipe naar links = Pas (of tik links/rechts)
         </div>
       </div>
     );

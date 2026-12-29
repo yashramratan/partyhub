@@ -17,6 +17,7 @@ export interface RoomPlayer {
 
 export interface Room {
   code: string;
+  hostToken: string;
   hostSocketId: string | null;
   hostPlayerId: string | null;
   tvSocketIds: Set<string>;

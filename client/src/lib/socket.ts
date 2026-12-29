@@ -1,5 +1,13 @@
 import { io, type Socket } from "socket.io-client";
 
+export const CLIENT_PROTOCOL_VERSION = 2;
+
+export interface ServerInfo {
+  protocolVersion: number;
+  minClientVersion: number;
+  serverVersion: string;
+}
+
 export interface RoomPlayer {
   id: string;
   name: string;
@@ -51,6 +59,7 @@ export function createPartySocket(serverUrl: string): Socket {
   const clean = serverUrl.trim().replace(/\/+$/, "");
   return io(clean || window.location.origin, {
     transports: ["websocket", "polling"],
+    auth: { protocolVersion: CLIENT_PROTOCOL_VERSION },
     reconnection: true,
     reconnectionAttempts: 10,
     reconnectionDelay: 1000

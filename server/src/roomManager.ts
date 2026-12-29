@@ -22,6 +22,7 @@ export class RoomManager {
     const now = Date.now();
     const room: Room = {
       code,
+      hostToken: crypto.randomUUID().replace(/-/g, ""),
       hostSocketId,
       hostPlayerId: null,
       tvSocketIds: new Set(),
@@ -34,6 +35,30 @@ export class RoomManager {
     };
     this.rooms.set(code, room);
     return room;
+  }
+
+  reconnectHost(
+    code: string,
+    hostToken: string,
+    socketId: string
+  ): { ok: true; room: Room } | { ok: false; reason: string } {
+    const room = this.getRoom(code);
+    if (!room) {
+      return { ok: false, reason: "Kamer niet gevonden of verlopen." };
+    }
+    if (!hostToken || room.hostToken !== hostToken) {
+      return { ok: false, reason: "Ongeldig host-token." };
+    }
+    room.hostSocketId = socketId;
+    room.lastActivityAt = Date.now();
+    if (room.hostPlayerId) {
+      const hostPlayer = room.players.get(room.hostPlayerId);
+      if (hostPlayer) {
+        hostPlayer.socketId = socketId;
+        hostPlayer.connected = true;
+      }
+    }
+    return { ok: true, room };
   }
 
   getRoom(code: string): Room | undefined {
@@ -173,12 +198,15 @@ export class RoomManager {
     };
   }
 
-  cleanupStaleRooms(maxIdleMs = 4 * 60 * 60 * 1000): void {
-    const cutoff = Date.now() - maxIdleMs;
+  cleanupStaleRooms(maxIdleMs = 2 * 60 * 60 * 1000, now = Date.now()): number {
+    const cutoff = now - maxIdleMs;
+    let removed = 0;
     for (const [code, room] of this.rooms.entries()) {
       if (room.lastActivityAt < cutoff) {
         this.rooms.delete(code);
+        removed += 1;
       }
     }
+    return removed;
   }
 }

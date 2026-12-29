@@ -3,7 +3,7 @@ import { RefreshCw, Wifi, WifiOff } from "lucide-react";
 import { SegmentedControl } from "../components/SegmentedControl";
 import { TactileButton } from "../components/TactileButton";
 import { checkServerHealth } from "../lib/socket";
-import { DEFAULT_SERVER_URL, type AppSettings } from "../lib/storage";
+import { DEFAULT_CAST_APP_ID, DEFAULT_SERVER_URL, type AppSettings } from "../lib/storage";
 
 export const SettingsView: React.FC<{
   settings: AppSettings;
@@ -12,6 +12,7 @@ export const SettingsView: React.FC<{
   onServerStatusChange: (online: boolean) => void;
 }> = ({ settings, serverOnline, onUpdate, onServerStatusChange }) => {
   const [urlInput, setUrlInput] = useState(settings.serverUrl);
+  const [castIdInput, setCastIdInput] = useState(settings.castAppId);
   const [testing, setTesting] = useState(false);
 
   const testConnection = async () => {
@@ -105,6 +106,37 @@ export const SettingsView: React.FC<{
               { value: "off", label: "Uit" }
             ]}
           />
+        </div>
+      </div>
+
+      <div className="arcade-card p-4 space-y-2.5">
+        <h2 className="font-display font-bold text-sm">Google Cast App ID</h2>
+        <p className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+          Standaard: {DEFAULT_CAST_APP_ID} (wijzigingen gelden na herstart van de app)
+        </p>
+        <div className="flex gap-2">
+          <input
+            type="text"
+            value={castIdInput}
+            onChange={(e) => setCastIdInput(e.target.value.toUpperCase())}
+            placeholder={DEFAULT_CAST_APP_ID}
+            className="flex-1 px-3 py-2 rounded-xl border text-xs font-bold tracking-wider uppercase outline-none"
+            style={{
+              backgroundColor: "var(--bg-input)",
+              borderColor: "var(--border-glass)",
+              color: "var(--text-primary)"
+            }}
+          />
+          <TactileButton
+            variant="neutral"
+            onClick={() => {
+              const clean = castIdInput.trim().toUpperCase() || DEFAULT_CAST_APP_ID;
+              setCastIdInput(clean);
+              onUpdate({ ...settings, castAppId: clean });
+            }}
+          >
+            Opslaan
+          </TactileButton>
         </div>
       </div>
     </div>

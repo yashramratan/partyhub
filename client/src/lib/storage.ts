@@ -1,4 +1,5 @@
 export const DEFAULT_SERVER_URL = "https://party.yashr.nl";
+export const DEFAULT_CAST_APP_ID = "47140D99";
 
 export interface AppSettings {
   theme: "dark" | "light";
@@ -6,6 +7,7 @@ export interface AppSettings {
   hapticsEnabled: boolean;
   serverUrl: string;
   hostName: string;
+  castAppId: string;
 }
 
 const SETTINGS_KEY = "partyhub_settings_v1";
@@ -21,7 +23,8 @@ export function loadSettings(): AppSettings {
         soundEnabled: true,
         hapticsEnabled: true,
         serverUrl: DEFAULT_SERVER_URL,
-        hostName: "Host"
+        hostName: "Host",
+        castAppId: DEFAULT_CAST_APP_ID
       };
     }
     const parsed = JSON.parse(raw);
@@ -34,7 +37,10 @@ export function loadSettings(): AppSettings {
         : DEFAULT_SERVER_URL,
       hostName: typeof parsed.hostName === "string" && parsed.hostName.trim()
         ? parsed.hostName.trim().slice(0, 20)
-        : "Host"
+        : "Host",
+      castAppId: typeof parsed.castAppId === "string" && parsed.castAppId.trim()
+        ? parsed.castAppId.trim().toUpperCase()
+        : DEFAULT_CAST_APP_ID
     };
   } catch {
     return {
@@ -42,7 +48,8 @@ export function loadSettings(): AppSettings {
       soundEnabled: true,
       hapticsEnabled: true,
       serverUrl: DEFAULT_SERVER_URL,
-      hostName: "Host"
+      hostName: "Host",
+      castAppId: DEFAULT_CAST_APP_ID
     };
   }
 }

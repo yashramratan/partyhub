@@ -52,10 +52,15 @@ import {
   type WavelengthMode
 } from "./engines/wavelengthEngine.js";
 import { RoomManager } from "./roomManager.js";
+import { IpRateLimiter } from "./rateLimiter.js";
 import type { OnlineGameId, Room } from "./types.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3050);
+const SERVER_PROTOCOL_VERSION = 2;
+const MIN_CLIENT_PROTOCOL_VERSION = 2;
+const SERVER_VERSION = "2.0.0";
+const ROOM_TTL_MS = 2 * 60 * 60 * 1000;
 
 const app = express();
 app.use(cors());
@@ -70,16 +75,28 @@ const io = new Server(httpServer, {
 });
 
 const rooms = new RoomManager();
+const rateLimiter = new IpRateLimiter(20, 60_000);
+
+function getClientIp(socket: { handshake: { headers: Record<string, unknown>; address: string } }): string {
+  const cfIp = socket.handshake.headers["cf-connecting-ip"];
+  if (typeof cfIp === "string" && cfIp.trim()) return cfIp.trim();
+  const fwd = socket.handshake.headers["x-forwarded-for"];
+  if (typeof fwd === "string" && fwd.trim()) return fwd.split(",")[0].trim();
+  return socket.handshake.address || "unknown";
+}
 
 setInterval(() => {
-  rooms.cleanupStaleRooms();
-}, 15 * 60 * 1000).unref();
+  rooms.cleanupStaleRooms(ROOM_TTL_MS);
+}, 10 * 60 * 1000).unref();
 
 app.get("/api/health", (_req, res) => {
   res.json({
     status: "ok",
     uptime: Math.round(process.uptime()),
-    activeRooms: rooms.getRoomCount()
+    activeRooms: rooms.getRoomCount(),
+    protocolVersion: SERVER_PROTOCOL_VERSION,
+    minClientVersion: MIN_CLIENT_PROTOCOL_VERSION,
+    serverVersion: SERVER_VERSION
   });
 });
 
@@ -137,13 +154,43 @@ function sendPrivateSecrets(room: Room): void {
 }
 
 io.on("connection", (socket) => {
+  socket.emit("server_info", {
+    protocolVersion: SERVER_PROTOCOL_VERSION,
+    minClientVersion: MIN_CLIENT_PROTOCOL_VERSION,
+    serverVersion: SERVER_VERSION
+  });
+
   socket.on("create_room", (_payload, ack?: (res: unknown) => void) => {
+    const ip = getClientIp(socket);
+    if (!rateLimiter.allow(ip)) {
+      ack?.({ ok: false, reason: "Te veel pogingen. Probeer het over een minuut opnieuw." });
+      return;
+    }
     const room = rooms.createRoom(socket.id);
     socket.join(room.code);
     const snap = rooms.snapshot(room);
-    ack?.({ ok: true, room: snap });
+    ack?.({ ok: true, hostToken: room.hostToken, room: snap });
     broadcastRoom(room);
   });
+
+  socket.on(
+    "host_reconnect",
+    (payload: { code?: string; hostToken?: string }, ack?: (res: unknown) => void) => {
+      const res = rooms.reconnectHost(
+        payload?.code ?? "",
+        payload?.hostToken ?? "",
+        socket.id
+      );
+      if (!res.ok) {
+        ack?.({ ok: false, reason: res.reason });
+        return;
+      }
+      socket.join(res.room.code);
+      ack?.({ ok: true, room: rooms.snapshot(res.room) });
+      sendPrivateSecrets(res.room);
+      broadcastRoom(res.room);
+    }
+  );
 
   socket.on(
     "reclaim_host",
@@ -187,6 +234,11 @@ io.on("connection", (socket) => {
       payload: { code?: string; name?: string; playerId?: string },
       ack?: (res: unknown) => void
     ) => {
+      const ip = getClientIp(socket);
+      if (!rateLimiter.allow(ip)) {
+        ack?.({ ok: false, reason: "Te veel pogingen. Probeer het over een minuut opnieuw." });
+        return;
+      }
       const room = rooms.getRoom(payload?.code ?? "");
       if (!room) {
         ack?.({ ok: false, reason: "Kamercode niet gevonden." });
