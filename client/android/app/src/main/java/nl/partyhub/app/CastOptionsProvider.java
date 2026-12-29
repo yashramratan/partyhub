@@ -23,6 +23,8 @@ public class CastOptionsProvider implements OptionsProvider {
         }
         return new CastOptions.Builder()
                 .setReceiverApplicationId(configured.trim())
+                .setEnableReconnectionService(true)
+                .setResumeSavedSession(true)
                 .build();
     }
 

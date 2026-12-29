@@ -65,25 +65,43 @@ export const WavelengthDial: React.FC<WavelengthDialProps> = ({
 
   const needleEnd = valueToPt(guessValue, r * 0.88);
   const hasMarkers = markers.length > 0;
+  const isTv = variant === "tv";
 
   return (
-    <div className="flex flex-col items-center w-full space-y-2.5">
+    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", width: "100%" }}>
       {theme && (
         <div
-          className="w-full max-w-md px-4 py-2.5 rounded-2xl border-2 text-center shadow-lg"
           style={{
+            width: "100%",
+            maxWidth: isTv ? 540 : 440,
+            padding: "10px 18px",
+            borderRadius: 16,
+            border: "2px solid #14b8a6",
             backgroundColor: "rgba(20, 184, 166, 0.16)",
-            borderColor: "#14b8a6",
-            boxShadow: "0 0 24px rgba(20, 184, 166, 0.25)"
+            boxShadow: "0 0 24px rgba(20, 184, 166, 0.25)",
+            textAlign: "center",
+            marginBottom: 10
           }}
         >
-          <div className="text-[10px] font-extrabold uppercase tracking-widest text-teal-300">
+          <div
+            style={{
+              fontSize: 10,
+              fontWeight: 800,
+              textTransform: "uppercase",
+              letterSpacing: "0.1em",
+              color: "#5eead4"
+            }}
+          >
             Onderwerp / Thema
           </div>
           <div
-            className={`font-display font-bold text-white leading-tight ${
-              variant === "tv" ? "text-3xl xl:text-4xl" : "text-2xl sm:text-3xl"
-            }`}
+            className="font-display"
+            style={{
+              fontWeight: 700,
+              color: "#ffffff",
+              lineHeight: 1.15,
+              fontSize: isTv ? 32 : 24
+            }}
           >
             {theme}
           </div>
@@ -94,8 +112,8 @@ export const WavelengthDial: React.FC<WavelengthDialProps> = ({
         {/* Base semicircle */}
         <path
           d={`M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${cx + r} ${cy} Z`}
-          fill="var(--bg-surface-raised)"
-          stroke="var(--border-glass)"
+          fill="#1c223b"
+          stroke="rgba(255,255,255,0.14)"
           strokeWidth="2"
         />
 
@@ -147,37 +165,60 @@ export const WavelengthDial: React.FC<WavelengthDialProps> = ({
       </svg>
 
       <div
-        className={`flex justify-between items-center gap-3 w-full px-2 -mt-1 font-display font-bold ${
-          variant === "tv" ? "max-w-xl text-2xl xl:text-3xl" : "max-w-sm text-base sm:text-lg"
-        }`}
+        className="font-display"
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          width: "100%",
+          maxWidth: isTv ? 560 : 380,
+          padding: "0 8px",
+          fontWeight: 700,
+          fontSize: isTv ? 26 : 18
+        }}
       >
-        <span className="text-cyan-400 text-left">◀ {leftLabel}</span>
-        <span className="text-amber-400 text-right">{rightLabel} ▶</span>
+        <span style={{ color: "#22d3ee", textAlign: "left", marginRight: 12 }}>◀ {leftLabel}</span>
+        <span style={{ color: "#fbbf24", textAlign: "right", marginLeft: 12 }}>{rightLabel} ▶</span>
       </div>
 
       {revealedTarget !== null && (
-        <div className="text-[11px] font-bold" style={{ color: "var(--text-muted)" }}>
-          <span className="text-emerald-400">■ 4 pt kern</span> ·{" "}
-          <span className="text-amber-400">■ 3 pt binnen</span> ·{" "}
-          <span className="text-blue-400">■ 2 pt buiten</span>
+        <div style={{ fontSize: isTv ? 14 : 11, fontWeight: 700, color: "#94a3b8", marginTop: 8 }}>
+          <span style={{ color: "#4ade80" }}>■ 4 pt kern</span> ·{" "}
+          <span style={{ color: "#fbbf24" }}>■ 3 pt binnen</span> ·{" "}
+          <span style={{ color: "#60a5fa" }}>■ 2 pt buiten</span>
         </div>
       )}
 
       {hasMarkers && (
-        <div className="flex flex-wrap justify-center gap-1.5 pt-1">
+        <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", marginTop: 10 }}>
           {markers.map((m) => (
             <span
               key={m.id}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border"
               style={{
-                backgroundColor: "var(--bg-input)",
-                borderColor: m.color
+                display: "inline-flex",
+                alignItems: "center",
+                padding: "4px 10px",
+                borderRadius: 999,
+                fontSize: isTv ? 15 : 12,
+                fontWeight: 700,
+                backgroundColor: "rgba(7, 9, 20, 0.85)",
+                border: `1.5px solid ${m.color}`,
+                color: "#f8fafc",
+                margin: 4
               }}
             >
-              <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: m.color }} />
+              <span
+                style={{
+                  width: 10,
+                  height: 10,
+                  borderRadius: "50%",
+                  backgroundColor: m.color,
+                  marginRight: 6
+                }}
+              />
               {m.name}
               {typeof m.points === "number" && (
-                <span className="text-emerald-400">+{m.points} pt</span>
+                <span style={{ color: "#4ade80", marginLeft: 6 }}>+{m.points} pt</span>
               )}
             </span>
           ))}

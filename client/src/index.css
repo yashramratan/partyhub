@@ -134,3 +134,332 @@ h1, h2, h3, .font-display {
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+/* Unlayered Chromecast-safe TV layout (compatible with Chromium < 99 where @layer is ignored) */
+.tv-root {
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  padding: 28px 36px;
+  display: flex;
+  flex-direction: column;
+  background: radial-gradient(circle at 20% 0%, #161d3a 0%, #070914 68%);
+  color: #f8fafc;
+}
+
+.tv-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 22px;
+  flex-shrink: 0;
+}
+
+.tv-brand-row {
+  display: flex;
+  align-items: center;
+}
+
+.tv-brand {
+  font-family: var(--font-display);
+  font-size: 32px;
+  font-weight: 700;
+  color: #00d4ff;
+  margin-right: 18px;
+}
+
+.tv-code-pill {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  padding: 8px 18px;
+  border-radius: 999px;
+  background-color: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+.tv-join-url {
+  font-size: 16px;
+  font-weight: 700;
+  color: #94a3b8;
+}
+
+.tv-join-url strong {
+  color: #ffaa00;
+}
+
+.tv-body {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+.tv-stage {
+  flex: 2;
+  margin-right: 24px;
+  padding: 32px 36px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  overflow: hidden;
+}
+
+.tv-sidebar {
+  flex: 1;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+.tv-sidebar-title {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #8b9bb8;
+  margin: 0 0 16px 0;
+}
+
+.tv-score-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  border-radius: 14px;
+  background-color: rgba(7, 9, 20, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  margin-bottom: 10px;
+}
+
+.tv-score-name {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.tv-score-pts {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 700;
+  color: #00d4ff;
+}
+
+.tv-badge {
+  display: inline-block;
+  font-size: 14px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 6px 16px;
+  border-radius: 999px;
+  margin-bottom: 16px;
+}
+
+.tv-title {
+  font-family: var(--font-display);
+  font-size: 38px;
+  line-height: 1.18;
+  font-weight: 700;
+  color: #ffffff;
+  margin: 0 0 18px 0;
+}
+
+.tv-subtitle {
+  font-size: 22px;
+  font-weight: 700;
+  color: #cbd5e1;
+  margin: 0 0 16px 0;
+}
+
+.tv-qr-box {
+  display: inline-block;
+  background-color: #ffffff;
+  padding: 16px;
+  border-radius: 24px;
+  margin: 12px 0 20px 0;
+}
+
+.tv-qr-box img {
+  width: 220px;
+  height: 220px;
+  display: block;
+}
+
+.tv-player-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: 720px;
+}
+
+.tv-player-chip {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 700;
+  padding: 10px 18px;
+  border-radius: 16px;
+  background-color: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  margin: 6px;
+  color: #ffffff;
+}
+
+.tv-options-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  width: 100%;
+  max-width: 780px;
+  margin-top: 10px;
+}
+
+.tv-option-card {
+  width: 46%;
+  margin: 8px;
+  padding: 18px 20px;
+  border-radius: 16px;
+  background-color: rgba(7, 9, 20, 0.85);
+  border: 2px solid rgba(255, 255, 255, 0.12);
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 700;
+  color: #ffffff;
+  text-align: left;
+}
+
+.tv-option-card-real {
+  background-color: rgba(0, 230, 118, 0.2);
+  border-color: #00e676;
+}
+
+.tv-buzzer-banner {
+  display: inline-flex;
+  align-items: center;
+  padding: 16px 32px;
+  border-radius: 18px;
+  background-color: #00e676;
+  color: #070914;
+  font-family: var(--font-display);
+  font-size: 30px;
+  font-weight: 700;
+  margin-top: 18px;
+}
+
+.tv-winner-banner {
+  display: inline-flex;
+  align-items: center;
+  padding: 16px 32px;
+  border-radius: 18px;
+  background-color: #ffaa00;
+  color: #070914;
+  font-family: var(--font-display);
+  font-size: 30px;
+  font-weight: 700;
+  margin-top: 18px;
+}
+
+.tv-answer-banner {
+  display: inline-block;
+  padding: 16px 32px;
+  border-radius: 18px;
+  background-color: rgba(0, 230, 118, 0.2);
+  border: 2px solid #00e676;
+  font-family: var(--font-display);
+  font-size: 30px;
+  font-weight: 700;
+  color: #00e676;
+  margin-top: 18px;
+}
+
+.tv-bars-wrap {
+  width: 100%;
+  max-width: 680px;
+  text-align: left;
+}
+
+.tv-bar-item {
+  margin-bottom: 14px;
+}
+
+.tv-bar-header {
+  display: flex;
+  justify-content: space-between;
+  font-size: 18px;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+
+.tv-bar-track {
+  height: 22px;
+  border-radius: 999px;
+  overflow: hidden;
+  background-color: rgba(255, 255, 255, 0.12);
+}
+
+.tv-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background-color: #ec4899;
+}
+
+.tv-connect-page {
+  min-height: 100vh;
+  width: 100vw;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 32px;
+  background: radial-gradient(circle at 20% 0%, #161d3a 0%, #070914 68%);
+  color: #f8fafc;
+}
+
+.tv-connect-card {
+  width: 100%;
+  max-width: 440px;
+  padding: 34px;
+  text-align: center;
+}
+
+.tv-connect-input {
+  width: 100%;
+  padding: 16px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background-color: rgba(7, 9, 20, 0.85);
+  color: #ffffff;
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: 32px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  outline: none;
+  margin: 16px 0;
+}
+
+.tv-connect-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  color: #94a3b8;
+}
+
+.tv-footer-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #e2e8f0;
+  font-weight: 700;
+  text-decoration: none;
+  margin: 4px 6px;
+}
