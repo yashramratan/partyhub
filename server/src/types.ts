@@ -1,0 +1,39 @@
+export type OnlineGameId =
+  | "lobby"
+  | "pimpampet"
+  | "infiltrant"
+  | "blufquiz"
+  | "mostlikely"
+  | "pubquiz"
+  | "wavelength";
+
+export interface RoomPlayer {
+  id: string;
+  name: string;
+  score: number;
+  connected: boolean;
+  socketId: string | null;
+}
+
+export interface Room {
+  code: string;
+  hostSocketId: string | null;
+  tvSocketIds: Set<string>;
+  players: Map<string, RoomPlayer>;
+  activeGame: OnlineGameId;
+  gameState: unknown;
+  createdAt: number;
+  lastActivityAt: number;
+}
+
+export interface RoomSnapshot {
+  code: string;
+  activeGame: OnlineGameId;
+  players: Array<{
+    id: string;
+    name: string;
+    score: number;
+    connected: boolean;
+  }>;
+  gameState: unknown;
+}

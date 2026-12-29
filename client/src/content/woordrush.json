@@ -1,0 +1,62 @@
+{
+  "categories": [
+    {
+      "id": "dagelijks",
+      "label": "Dagelijks & Voorwerpen",
+      "words": [
+        "Rugzak", "Zonnebril", "Paraplu", "Tandenborstel", "Koptelefoon",
+        "Roltrap", "Trampoline", "Zaklamp", "Hangmat", "Kompas",
+        "Telescoop", "Koffer", "Kaasschaaf", "Skateboard", "Stopwatch",
+        "Kroonluchter", "Sneeuwbol", "Boemerang", "Verrekijker", "Zandloper",
+        "Parachute", "Microscoop", "Boomhut", "Kampvuur", "Vuurtoren",
+        "Achtbaan", "Vuurwerk", "Schatkaart", "Fietsbel", "Wasmachine"
+      ]
+    },
+    {
+      "id": "dieren",
+      "label": "Dieren & Natuur",
+      "words": [
+        "Kameleon", "Pinguïn", "Octopus", "Flamingo", "Egel",
+        "Kangoeroe", "Vogelbekdier", "Dolfijn", "Pauw", "Luiaard",
+        "Jachtluipaard", "Kwal", "Vulkaan", "Waterval", "Lawine",
+        "Noorderlicht", "Koraalrif", "Drijfzand", "Tornado", "Honingbij",
+        "Stekelvarken", "IJsbeer", "Kolibrie", "Vuurvliegje", "Zeehond",
+        "Koala", "Regenwoud", "Vallende Ster"
+      ]
+    },
+    {
+      "id": "eten",
+      "label": "Eten & Drinken",
+      "words": [
+        "Stroopwafel", "Bitterballen", "Pannenkoeken", "Poffertjes", "Hagelslag",
+        "Croissant", "Guacamole", "Spaghetti", "Popcorn", "Watermeloen",
+        "Sushi", "Appeltaart", "Espresso", "Ananas", "Taco's",
+        "Marshmallow", "Nacho's", "Smoothie", "Frikandel", "Wafels",
+        "Warme Chocolademelk", "Suikerspin", "Lasagne", "Dropjes", "Oliebollen"
+      ]
+    },
+    {
+      "id": "cultuur",
+      "label": "Films, Cultuur & Avontuur",
+      "words": [
+        "Tijdmachine", "Superheld", "Piratenschip", "Astronaut", "Detective",
+        "Lichtzwaard", "Vliegend Tapijt", "Draak", "Spookhuis", "Geheim Agent",
+        "Ruimteschip", "Tovenaar", "Vampier", "Robot", "Dinosaurus",
+        "Onzichtbaarheidsmantel", "Zeemeermin", "Zombie", "Gladiator", "Schatkist",
+        "Rockconcert", "Karaoke", "Rode Loper", "Escape Room", "Koningsdag",
+        "Elfstedentocht"
+      ]
+    },
+    {
+      "id": "acties",
+      "label": "Acties & Uitbeelden",
+      "words": [
+        "Slaapwandelen", "Jongleren", "Skydiven", "Moonwalk", "Surfen",
+        "Koorddansen", "Fotobommen", "Brainstormen", "De Hik", "Podiumvrees",
+        "High Five", "Duimworstelen", "Kussengevecht", "Bungeejumpen", "Bommetje",
+        "Dagdromen", "Verstoppertje", "Radslag", "Sneeuwballengevecht", "Fileparkeren",
+        "Etalages Kijken", "Luchtgitaar", "Sterrenkijken", "Touwtjespringen"
+      ]
+    }
+  ]
+}

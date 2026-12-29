@@ -1,0 +1,136 @@
+@import "tailwindcss";
+
+/* Offline bundled Variable Fonts from WoordRush */
+@font-face {
+  font-family: "Fredoka";
+  font-style: normal;
+  font-weight: 500 700;
+  font-display: swap;
+  src: url("/fonts/fredoka-latin-ext.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Fredoka";
+  font-style: normal;
+  font-weight: 500 700;
+  font-display: swap;
+  src: url("/fonts/fredoka-latin.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  font-style: normal;
+  font-weight: 500 800;
+  font-display: swap;
+  src: url("/fonts/jakarta-latin-ext.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  font-style: normal;
+  font-weight: 500 800;
+  font-display: swap;
+  src: url("/fonts/jakarta-latin.woff2") format("woff2");
+}
+
+:root {
+  color-scheme: dark;
+  --bg-canvas: #070914;
+  --bg-canvas-fade: rgba(7, 9, 20, 0.94);
+  --bg-card: #131728;
+  --bg-glass: rgba(19, 23, 40, 0.85);
+  --bg-surface-raised: #1c223b;
+  --bg-input: rgba(7, 9, 20, 0.82);
+  --border-glass: rgba(255, 255, 255, 0.09);
+  --text-primary: #f8fafc;
+  --text-secondary: #cbd5e1;
+  --text-muted: #8b9bb8;
+  --font-display: "Fredoka", ui-rounded, system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+  --bg-canvas: #eef2ff;
+  --bg-canvas-fade: rgba(238, 242, 255, 0.96);
+  --bg-card: #ffffff;
+  --bg-glass: rgba(255, 255, 255, 0.92);
+  --bg-surface-raised: #e6ecfb;
+  --bg-input: #f8faff;
+  --border-glass: rgba(15, 23, 42, 0.1);
+  --text-primary: #0d132b;
+  --text-secondary: #334166;
+  --text-muted: #5b6b8f;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100dvh;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  touch-action: manipulation;
+  overscroll-behavior-y: contain;
+}
+
+h1, h2, h3, .font-display {
+  font-family: var(--font-display);
+}
+
+.arcade-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-glass);
+  border-radius: 20px;
+  box-shadow: 0 14px 36px -14px rgba(0, 0, 0, 0.45);
+}
+
+.safe-top {
+  padding-top: max(12px, env(safe-area-inset-top));
+}
+
+.safe-bottom {
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
+}
+
+.sticky-cta-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  padding: 18px 16px max(16px, env(safe-area-inset-bottom));
+  background: linear-gradient(to top, var(--bg-canvas) 65%, transparent);
+  pointer-events: none;
+}
+
+.sticky-cta-bar > * {
+  pointer-events: auto;
+}
+
+/* Tactile 3D Arcade Button */
+.btn-arcade {
+  font-family: var(--font-display);
+  font-weight: 700;
+  border-radius: 16px;
+  transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.15s ease;
+  border-bottom-width: 4px;
+  border-bottom-style: solid;
+  user-select: none;
+  cursor: pointer;
+}
+
+.btn-arcade:active:not(:disabled) {
+  transform: translateY(3px);
+  border-bottom-width: 1px;
+}
+
+.btn-arcade:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

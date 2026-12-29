@@ -1,0 +1,226 @@
+import React, { useCallback, useEffect, useState } from "react";
+import { StatusBar, Style } from "@capacitor/status-bar";
+import type { Socket } from "socket.io-client";
+import { ArcadeShell } from "./components/ArcadeShell";
+import { BlufQuizGame } from "./games/blufquiz/BlufQuizGame";
+import { HeadsUpGame } from "./games/headsup/HeadsUpGame";
+import { InfiltrantGame } from "./games/infiltrant/InfiltrantGame";
+import { MostLikelyGame } from "./games/mostlikely/MostLikelyGame";
+import { PimPamPetGame } from "./games/pimpampet/PimPamPetGame";
+import { PubQuizGame } from "./games/pubquiz/PubQuizGame";
+import { WavelengthGame } from "./games/wavelength/WavelengthGame";
+import { WoordRushGame } from "./games/woordrush/WoordRushGame";
+import { sfx } from "./lib/audio";
+import { GAMES_META, type GameId } from "./lib/gamesMeta";
+import { haptics } from "./lib/haptics";
+import { checkServerHealth, createPartySocket, type RoomSnapshot } from "./lib/socket";
+import { loadSettings, saveSettings, type AppSettings } from "./lib/storage";
+import { HubHome } from "./views/HubHome";
+import { PlayApp } from "./views/PlayApp";
+import { SettingsView } from "./views/SettingsView";
+import { TvApp } from "./views/TvApp";
+
+export function App() {
+  // Route /play and /tv directly for browser players and Smart TVs
+  const pathname = window.location.pathname.toLowerCase();
+  if (pathname.startsWith("/play")) return <PlayApp />;
+  if (pathname.startsWith("/tv")) return <TvApp />;
+
+  return <HostHubApp />;
+}
+
+const HostHubApp: React.FC = () => {
+  const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
+  const [activeView, setActiveView] = useState<"home" | "settings" | GameId>("home");
+  const [serverOnline, setServerOnline] = useState<boolean>(false);
+  const [socket, setSocket] = useState<Socket | null>(null);
+  const [room, setRoom] = useState<RoomSnapshot | null>(null);
+  const [stickyBottom, setStickyBottom] = useState<React.ReactNode>(null);
+
+  useEffect(() => {
+    sfx.enabled = settings.soundEnabled;
+    haptics.enabled = settings.hapticsEnabled;
+    document.documentElement.setAttribute("data-theme", settings.theme);
+    StatusBar.setStyle({ style: settings.theme === "dark" ? Style.Dark : Style.Light }).catch(() => {});
+    StatusBar.setOverlaysWebView({ overlay: true }).catch(() => {});
+  }, [settings]);
+
+  useEffect(() => {
+    let active = true;
+    const check = async () => {
+      const ok = await checkServerHealth(settings.serverUrl);
+      if (active) setServerOnline(ok);
+    };
+    check();
+    const id = setInterval(check, 20000);
+    return () => {
+      active = false;
+      clearInterval(id);
+    };
+  }, [settings.serverUrl]);
+
+  useEffect(() => {
+    if (!serverOnline) {
+      socket?.disconnect();
+      setSocket(null);
+      setRoom(null);
+      return;
+    }
+    const s = createPartySocket(settings.serverUrl);
+    setSocket(s);
+    s.on("room_state", (snap: RoomSnapshot) => setRoom(snap));
+    return () => {
+      s.disconnect();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [serverOnline, settings.serverUrl]);
+
+  const ensureRoom = useCallback(() => {
+    if (!socket || room) return;
+    socket.emit("create_room", {}, (res: { ok: boolean; room?: RoomSnapshot }) => {
+      if (res?.ok && res.room) setRoom(res.room);
+    });
+  }, [socket, room]);
+
+  const kickPlayer = useCallback(
+    (playerId: string) => {
+      if (!socket || !room) return;
+      socket.emit("kick_player", { code: room.code, playerId });
+    },
+    [socket, room]
+  );
+
+  const updateSettings = (next: AppSettings) => {
+    setSettings(next);
+    saveSettings(next);
+  };
+
+  const activeMeta = GAMES_META.find((g) => g.id === activeView);
+
+  const shellTitle =
+    activeView === "home"
+      ? "PartyHub"
+      : activeView === "settings"
+      ? "Instellingen"
+      : activeMeta?.title ?? "PartyHub";
+
+  const goBack = () => {
+    if (room && socket && activeView !== "home" && activeView !== "settings") {
+      socket.emit("select_game", { code: room.code, game: "lobby" });
+    }
+    setStickyBottom(null);
+    setActiveView("home");
+  };
+
+  return (
+    <ArcadeShell
+      title={shellTitle}
+      subtitle={activeView === "home" ? "Jouw Arcade Partygame Hub" : activeMeta?.badge}
+      accent={activeMeta?.accent}
+      onBack={activeView !== "home" ? goBack : undefined}
+      soundEnabled={settings.soundEnabled}
+      onToggleSound={() => updateSettings({ ...settings, soundEnabled: !settings.soundEnabled })}
+      theme={settings.theme}
+      onToggleTheme={() =>
+        updateSettings({ ...settings, theme: settings.theme === "dark" ? "light" : "dark" })
+      }
+      serverOnline={activeView === "home" || activeMeta?.isOnline ? serverOnline : undefined}
+      stickyBottom={stickyBottom}
+    >
+      {activeView === "home" && (
+        <HubHome
+          serverOnline={serverOnline}
+          onSelectGame={(id) => setActiveView(id)}
+          onOpenSettings={() => setActiveView("settings")}
+        />
+      )}
+
+      {activeView === "settings" && (
+        <SettingsView
+          settings={settings}
+          serverOnline={serverOnline}
+          onUpdate={updateSettings}
+          onServerStatusChange={setServerOnline}
+        />
+      )}
+
+      {activeView === "woordrush" && <WoordRushGame setStickyBottom={setStickyBottom} />}
+
+      {activeView === "pimpampet" && (
+        <PimPamPetGame
+          socket={socket}
+          room={room}
+          serverUrl={settings.serverUrl}
+          serverOnline={serverOnline}
+          onCreateOrEnsureRoom={ensureRoom}
+          onKickPlayer={kickPlayer}
+          setStickyBottom={setStickyBottom}
+        />
+      )}
+
+      {activeView === "headsup" && <HeadsUpGame setStickyBottom={setStickyBottom} />}
+
+      {activeView === "infiltrant" && (
+        <InfiltrantGame
+          socket={socket}
+          room={room}
+          serverUrl={settings.serverUrl}
+          serverOnline={serverOnline}
+          onCreateOrEnsureRoom={ensureRoom}
+          onKickPlayer={kickPlayer}
+          setStickyBottom={setStickyBottom}
+        />
+      )}
+
+      {activeView === "blufquiz" && (
+        <BlufQuizGame
+          socket={socket}
+          room={room}
+          serverUrl={settings.serverUrl}
+          serverOnline={serverOnline}
+          onCreateOrEnsureRoom={ensureRoom}
+          onKickPlayer={kickPlayer}
+          setStickyBottom={setStickyBottom}
+        />
+      )}
+
+      {activeView === "mostlikely" && (
+        <MostLikelyGame
+          socket={socket}
+          room={room}
+          serverUrl={settings.serverUrl}
+          serverOnline={serverOnline}
+          onCreateOrEnsureRoom={ensureRoom}
+          onKickPlayer={kickPlayer}
+          setStickyBottom={setStickyBottom}
+        />
+      )}
+
+      {activeView === "pubquiz" && (
+        <PubQuizGame
+          socket={socket}
+          room={room}
+          serverUrl={settings.serverUrl}
+          serverOnline={serverOnline}
+          onCreateOrEnsureRoom={ensureRoom}
+          onKickPlayer={kickPlayer}
+          setStickyBottom={setStickyBottom}
+        />
+      )}
+
+      {activeView === "wavelength" && (
+        <WavelengthGame
+          socket={socket}
+          room={room}
+          serverUrl={settings.serverUrl}
+          serverOnline={serverOnline}
+          onCreateOrEnsureRoom={ensureRoom}
+          onKickPlayer={kickPlayer}
+          setStickyBottom={setStickyBottom}
+        />
+      )}
+    </ArcadeShell>
+  );
+};
+
+export default App;

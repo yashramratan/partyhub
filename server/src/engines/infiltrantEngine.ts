@@ -1,0 +1,153 @@
+import { CONTENT, pickRandom } from "../contentLoader.js";
+import type { Room } from "../types.js";
+
+export type InfiltrantVariant = "spyfall" | "undercover";
+export type InfiltrantPhase = "roles" | "voting" | "reveal";
+
+export interface InfiltrantPublicState {
+  roundId: number;
+  variant: InfiltrantVariant;
+  phase: InfiltrantPhase;
+  category: string;
+  discussionSeconds: number;
+  infiltrantCount: number;
+  votedPlayerIds: string[];
+  voteResults: Array<{ targetId: string; targetName: string; votes: number }>;
+  revealedLocation: string | null;
+  revealedUndercoverWord: string | null;
+  revealedInfiltrants: Array<{ id: string; name: string }>;
+  citizensWon: boolean | null;
+}
+
+interface InfiltrantSecret {
+  location: string;
+  undercoverWord: string;
+  infiltrantIds: Set<string>;
+  votes: Map<string, string>;
+}
+
+const secrets = new Map<string, InfiltrantSecret>();
+const usedIds = new Map<string, Set<string>>();
+
+export function initInfiltrant(
+  room: Room,
+  opts: { variant?: InfiltrantVariant; infiltrantCount?: number; discussionSeconds?: number } = {}
+): InfiltrantPublicState {
+  const used = usedIds.get(room.code) ?? new Set<string>();
+  usedIds.set(room.code, used);
+  const item = pickRandom(CONTENT.infiltrant, used);
+  used.add(item.id);
+
+  const playerIds = Array.from(room.players.keys());
+  const requestedCount = opts.infiltrantCount === 2 && playerIds.length >= 5 ? 2 : 1;
+  const shuffled = [...playerIds].sort(() => Math.random() - 0.5);
+  const infiltrantIds = new Set(shuffled.slice(0, requestedCount));
+
+  secrets.set(room.code, {
+    location: item.location,
+    undercoverWord: item.undercoverWord,
+    infiltrantIds,
+    votes: new Map()
+  });
+
+  const prev = room.gameState as InfiltrantPublicState | null;
+  const state: InfiltrantPublicState = {
+    roundId: (prev?.roundId ?? 0) + 1,
+    variant: opts.variant ?? "spyfall",
+    phase: "roles",
+    category: item.category,
+    discussionSeconds: opts.discussionSeconds ?? 240,
+    infiltrantCount: infiltrantIds.size,
+    votedPlayerIds: [],
+    voteResults: [],
+    revealedLocation: null,
+    revealedUndercoverWord: null,
+    revealedInfiltrants: [],
+    citizensWon: null
+  };
+  room.gameState = state;
+  return state;
+}
+
+export function getInfiltrantSecretForPlayer(
+  room: Room,
+  playerId: string
+): { isInfiltrant: boolean; word: string | null; category: string } | null {
+  const state = room.gameState as InfiltrantPublicState | null;
+  const sec = secrets.get(room.code);
+  if (!state || !sec) return null;
+
+  const isInfiltrant = sec.infiltrantIds.has(playerId);
+  if (!isInfiltrant) {
+    return { isInfiltrant: false, word: sec.location, category: state.category };
+  }
+  return {
+    isInfiltrant: true,
+    word: state.variant === "undercover" ? sec.undercoverWord : null,
+    category: state.category
+  };
+}
+
+export function startInfiltrantVoting(room: Room): InfiltrantPublicState | null {
+  const state = room.gameState as InfiltrantPublicState | null;
+  const sec = secrets.get(room.code);
+  if (!state || !sec) return null;
+  sec.votes.clear();
+  state.phase = "voting";
+  state.votedPlayerIds = [];
+  return state;
+}
+
+export function submitInfiltrantVote(
+  room: Room,
+  voterId: string,
+  targetId: string
+): InfiltrantPublicState | null {
+  const state = room.gameState as InfiltrantPublicState | null;
+  const sec = secrets.get(room.code);
+  if (!state || !sec || state.phase !== "voting") return null;
+  if (!room.players.has(voterId) || !room.players.has(targetId)) return null;
+
+  sec.votes.set(voterId, targetId);
+  state.votedPlayerIds = Array.from(sec.votes.keys());
+  return state;
+}
+
+export function revealInfiltrant(room: Room): InfiltrantPublicState | null {
+  const state = room.gameState as InfiltrantPublicState | null;
+  const sec = secrets.get(room.code);
+  if (!state || !sec) return null;
+
+  const tally = new Map<string, number>();
+  for (const targetId of sec.votes.values()) {
+    tally.set(targetId, (tally.get(targetId) ?? 0) + 1);
+  }
+
+  const results = Array.from(room.players.values())
+    .map((p) => ({
+      targetId: p.id,
+      targetName: p.name,
+      votes: tally.get(p.id) ?? 0
+    }))
+    .sort((a, b) => b.votes - a.votes);
+
+  const topVotedId = results[0]?.votes ? results[0].targetId : null;
+  const citizensWon = topVotedId !== null && sec.infiltrantIds.has(topVotedId);
+
+  for (const p of room.players.values()) {
+    if (citizensWon && !sec.infiltrantIds.has(p.id)) {
+      p.score += 2;
+    } else if (!citizensWon && sec.infiltrantIds.has(p.id)) {
+      p.score += 3;
+    }
+  }
+
+  state.phase = "reveal";
+  state.voteResults = results;
+  state.revealedLocation = sec.location;
+  state.revealedUndercoverWord = state.variant === "undercover" ? sec.undercoverWord : null;
+  state.revealedInfiltrants = Array.from(sec.infiltrantIds)
+    .map((id) => ({ id, name: room.players.get(id)?.name ?? "Onbekend" }));
+  state.citizensWon = citizensWon;
+  return state;
+}
