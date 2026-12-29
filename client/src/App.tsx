@@ -13,7 +13,7 @@ import { WoordRushGame } from "./games/woordrush/WoordRushGame";
 import { sfx } from "./lib/audio";
 import { GAMES_META, type GameId } from "./lib/gamesMeta";
 import { haptics } from "./lib/haptics";
-import { checkServerHealth, createPartySocket, type RoomSnapshot } from "./lib/socket";
+import { checkServerHealth, createPartySocket, type HostSecretPayload, type RoomSnapshot } from "./lib/socket";
 import { loadSettings, saveSettings, type AppSettings } from "./lib/storage";
 import { HubHome } from "./views/HubHome";
 import { PlayApp } from "./views/PlayApp";
@@ -35,6 +35,7 @@ const HostHubApp: React.FC = () => {
   const [serverOnline, setServerOnline] = useState<boolean>(false);
   const [socket, setSocket] = useState<Socket | null>(null);
   const [room, setRoom] = useState<RoomSnapshot | null>(null);
+  const [hostSecret, setHostSecret] = useState<HostSecretPayload | null>(null);
   const [stickyBottom, setStickyBottom] = useState<React.ReactNode>(null);
 
   useEffect(() => {
@@ -64,11 +65,15 @@ const HostHubApp: React.FC = () => {
       socket?.disconnect();
       setSocket(null);
       setRoom(null);
+      setHostSecret(null);
       return;
     }
     const s = createPartySocket(settings.serverUrl);
     setSocket(s);
     s.on("room_state", (snap: RoomSnapshot) => setRoom(snap));
+    s.on("private_secret", (payload: { game: string; secret?: unknown; target?: number | null }) => {
+      setHostSecret({ game: payload.game, data: payload.secret ?? payload.target ?? null });
+    });
     return () => {
       s.disconnect();
     };
@@ -94,6 +99,48 @@ const HostHubApp: React.FC = () => {
     setSettings(next);
     saveSettings(next);
   };
+
+  const handleHostNameChange = useCallback(
+    (name: string) => {
+      const clean = name.trim().slice(0, 20) || "Host";
+      setSettings((prev) => {
+        const next = { ...prev, hostName: clean };
+        saveSettings(next);
+        return next;
+      });
+    },
+    []
+  );
+
+  const handleToggleHostPlaying = useCallback(
+    (playing: boolean, nameOverride?: string) => {
+      if (!socket || !room) return;
+      if (playing) {
+        const clean = (nameOverride ?? settings.hostName).trim().slice(0, 20) || "Host";
+        socket.emit(
+          "host_join_player",
+          { code: room.code, name: clean },
+          (res: { ok: boolean; room?: RoomSnapshot }) => {
+            if (res?.ok && res.room) setRoom(res.room);
+          }
+        );
+      } else {
+        setHostSecret(null);
+        socket.emit(
+          "host_leave_player",
+          { code: room.code },
+          (res: { ok: boolean; room?: RoomSnapshot }) => {
+            if (res?.ok && res.room) setRoom(res.room);
+          }
+        );
+      }
+    },
+    [socket, room, settings.hostName]
+  );
+
+  const hostPlayerId = room?.hostPlayerId && room.players.some((p) => p.id === room.hostPlayerId)
+    ? room.hostPlayerId
+    : null;
 
   const activeMeta = GAMES_META.find((g) => g.id === activeView);
 
@@ -154,6 +201,10 @@ const HostHubApp: React.FC = () => {
           serverOnline={serverOnline}
           onCreateOrEnsureRoom={ensureRoom}
           onKickPlayer={kickPlayer}
+          hostPlayerId={hostPlayerId}
+          hostName={settings.hostName}
+          onHostNameChange={handleHostNameChange}
+          onToggleHostPlaying={handleToggleHostPlaying}
           setStickyBottom={setStickyBottom}
         />
       )}
@@ -168,6 +219,11 @@ const HostHubApp: React.FC = () => {
           serverOnline={serverOnline}
           onCreateOrEnsureRoom={ensureRoom}
           onKickPlayer={kickPlayer}
+          hostPlayerId={hostPlayerId}
+          hostSecret={hostSecret}
+          hostName={settings.hostName}
+          onHostNameChange={handleHostNameChange}
+          onToggleHostPlaying={handleToggleHostPlaying}
           setStickyBottom={setStickyBottom}
         />
       )}
@@ -180,6 +236,10 @@ const HostHubApp: React.FC = () => {
           serverOnline={serverOnline}
           onCreateOrEnsureRoom={ensureRoom}
           onKickPlayer={kickPlayer}
+          hostPlayerId={hostPlayerId}
+          hostName={settings.hostName}
+          onHostNameChange={handleHostNameChange}
+          onToggleHostPlaying={handleToggleHostPlaying}
           setStickyBottom={setStickyBottom}
         />
       )}
@@ -192,6 +252,10 @@ const HostHubApp: React.FC = () => {
           serverOnline={serverOnline}
           onCreateOrEnsureRoom={ensureRoom}
           onKickPlayer={kickPlayer}
+          hostPlayerId={hostPlayerId}
+          hostName={settings.hostName}
+          onHostNameChange={handleHostNameChange}
+          onToggleHostPlaying={handleToggleHostPlaying}
           setStickyBottom={setStickyBottom}
         />
       )}
@@ -204,6 +268,10 @@ const HostHubApp: React.FC = () => {
           serverOnline={serverOnline}
           onCreateOrEnsureRoom={ensureRoom}
           onKickPlayer={kickPlayer}
+          hostPlayerId={hostPlayerId}
+          hostName={settings.hostName}
+          onHostNameChange={handleHostNameChange}
+          onToggleHostPlaying={handleToggleHostPlaying}
           setStickyBottom={setStickyBottom}
         />
       )}
@@ -216,6 +284,11 @@ const HostHubApp: React.FC = () => {
           serverOnline={serverOnline}
           onCreateOrEnsureRoom={ensureRoom}
           onKickPlayer={kickPlayer}
+          hostPlayerId={hostPlayerId}
+          hostSecret={hostSecret}
+          hostName={settings.hostName}
+          onHostNameChange={handleHostNameChange}
+          onToggleHostPlaying={handleToggleHostPlaying}
           setStickyBottom={setStickyBottom}
         />
       )}

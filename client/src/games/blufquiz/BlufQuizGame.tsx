@@ -1,5 +1,5 @@
-import React, { useEffect } from "react";
-import { Eye, Play, RotateCcw, Vote, WifiOff } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { Eye, Play, RotateCcw, Send, Vote, WifiOff } from "lucide-react";
 import type { Socket } from "socket.io-client";
 import { OnlineLobbyPanel } from "../../components/OnlineLobbyPanel";
 import { TactileButton } from "../../components/TactileButton";
@@ -16,6 +16,7 @@ interface BlufState {
     id: string;
     text: string;
     isReal?: boolean;
+    authorId?: string;
     authorName?: string;
     voterNames?: string[];
   }>;
@@ -29,13 +30,37 @@ export const BlufQuizGame: React.FC<{
   serverOnline: boolean;
   onCreateOrEnsureRoom: () => void;
   onKickPlayer: (id: string) => void;
+  hostPlayerId: string | null;
+  hostName: string;
+  onHostNameChange: (name: string) => void;
+  onToggleHostPlaying: (playing: boolean, name?: string) => void;
   setStickyBottom: (node: React.ReactNode) => void;
-}> = ({ socket, room, serverUrl, serverOnline, onCreateOrEnsureRoom, onKickPlayer, setStickyBottom }) => {
+}> = ({
+  socket,
+  room,
+  serverUrl,
+  serverOnline,
+  onCreateOrEnsureRoom,
+  onKickPlayer,
+  hostPlayerId,
+  hostName,
+  onHostNameChange,
+  onToggleHostPlaying,
+  setStickyBottom
+}) => {
+  const [lieInput, setLieInput] = useState("");
+  const [lieFeedback, setLieFeedback] = useState("");
+
   useEffect(() => {
     if (serverOnline && !room) onCreateOrEnsureRoom();
   }, [serverOnline, room, onCreateOrEnsureRoom]);
 
   const gState = room?.activeGame === "blufquiz" ? (room.gameState as BlufState | null) : null;
+
+  useEffect(() => {
+    setLieInput("");
+    setLieFeedback("");
+  }, [gState?.roundId]);
 
   useEffect(() => {
     if (!gState && room) {
@@ -68,8 +93,21 @@ export const BlufQuizGame: React.FC<{
   if (!room) return <div className="arcade-card p-5 text-center text-sm">Kamer aanmaken...</div>;
 
   if (!gState) {
-    return <OnlineLobbyPanel room={room} serverUrl={serverUrl} accent="#a855f7" onKickPlayer={onKickPlayer} />;
+    return (
+      <OnlineLobbyPanel
+        room={room}
+        serverUrl={serverUrl}
+        accent="#a855f7"
+        onKickPlayer={onKickPlayer}
+        hostName={hostName}
+        onHostNameChange={onHostNameChange}
+        onToggleHostPlaying={onToggleHostPlaying}
+      />
+    );
   }
+
+  const hostSubmitted = Boolean(hostPlayerId && gState.submittedPlayerIds.includes(hostPlayerId));
+  const hostVoted = Boolean(hostPlayerId && gState.votedPlayerIds.includes(hostPlayerId));
 
   return (
     <div className="space-y-4">
@@ -81,6 +119,48 @@ export const BlufQuizGame: React.FC<{
 
         {gState.phase === "submit_lies" && (
           <div className="space-y-3 pt-2">
+            {hostPlayerId && (
+              <div className="p-3.5 rounded-2xl border space-y-2.5" style={{ backgroundColor: "var(--bg-input)", borderColor: "var(--border-glass)" }}>
+                <div className="text-xs font-bold uppercase text-purple-400">Jouw bluf</div>
+                {hostSubmitted ? (
+                  <p className="text-xs font-bold text-emerald-400">Jouw bluf is verstuurd!</p>
+                ) : (
+                  <div className="space-y-2">
+                    <input
+                      type="text"
+                      maxLength={60}
+                      value={lieInput}
+                      onChange={(e) => setLieInput(e.target.value)}
+                      placeholder="Verzin een geloofwaardig nep-antwoord..."
+                      className="w-full px-3.5 py-2.5 rounded-xl border text-sm font-bold outline-none"
+                      style={{ backgroundColor: "var(--bg-surface)", borderColor: "var(--border-glass)" }}
+                    />
+                    {lieFeedback && <p className="text-xs text-rose-400 font-bold">{lieFeedback}</p>}
+                    <TactileButton
+                      variant="purple"
+                      className="w-full"
+                      onClick={() => {
+                        socket?.emit(
+                          "bluf_submit_lie",
+                          { code: room.code, playerId: hostPlayerId, text: lieInput },
+                          (res: { ok: boolean; reason?: string }) => {
+                            if (res?.ok) {
+                              setLieInput("");
+                              setLieFeedback("");
+                            } else {
+                              setLieFeedback(res?.reason ?? "Probeer opnieuw.");
+                            }
+                          }
+                        );
+                      }}
+                    >
+                      <Send className="w-4 h-4" /> Verstuur Bluf
+                    </TactileButton>
+                  </div>
+                )}
+              </div>
+            )}
+
             <p className="text-sm font-bold" style={{ color: "var(--text-muted)" }}>
               Nep-antwoorden binnen: {gState.submittedPlayerIds.length} / {room.players.length}
             </p>
@@ -96,6 +176,36 @@ export const BlufQuizGame: React.FC<{
 
         {gState.phase === "vote" && (
           <div className="space-y-3 pt-2">
+            {hostPlayerId && (
+              <div className="p-3.5 rounded-2xl border space-y-2" style={{ backgroundColor: "var(--bg-input)", borderColor: "var(--border-glass)" }}>
+                <div className="text-xs font-bold uppercase text-purple-400">Jouw stem</div>
+                {hostVoted ? (
+                  <p className="text-xs font-bold text-emerald-400">Jouw stem is opgeslagen!</p>
+                ) : (
+                  <div className="space-y-2">
+                    {gState.options
+                      .filter((o) => o.authorId !== hostPlayerId)
+                      .map((o) => (
+                        <TactileButton
+                          key={o.id}
+                          variant="neutral"
+                          className="w-full"
+                          onClick={() =>
+                            socket?.emit("bluf_vote", {
+                              code: room.code,
+                              playerId: hostPlayerId,
+                              optionId: o.id
+                            })
+                          }
+                        >
+                          {o.text}
+                        </TactileButton>
+                      ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             <p className="text-sm font-bold" style={{ color: "var(--text-muted)" }}>
               Gestemd: {gState.votedPlayerIds.length} / {room.players.length}
             </p>

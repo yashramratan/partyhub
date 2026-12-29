@@ -23,6 +23,7 @@ export class RoomManager {
     const room: Room = {
       code,
       hostSocketId,
+      hostPlayerId: null,
       tvSocketIds: new Set(),
       players: new Map(),
       activeGame: "lobby",
@@ -82,8 +83,36 @@ export class RoomManager {
     return { ok: true, player };
   }
 
+  setHostPlayer(
+    room: Room,
+    name: string,
+    socketId: string
+  ): { ok: true; player: RoomPlayer } | { ok: false; reason: string } {
+    const res = this.addOrReconnectPlayer(
+      room,
+      name.trim() || "Host",
+      socketId,
+      room.hostPlayerId ?? undefined
+    );
+    if (res.ok) {
+      room.hostPlayerId = res.player.id;
+    }
+    return res;
+  }
+
+  removeHostPlayer(room: Room): boolean {
+    if (!room.hostPlayerId) return false;
+    const deleted = room.players.delete(room.hostPlayerId);
+    room.hostPlayerId = null;
+    room.lastActivityAt = Date.now();
+    return deleted;
+  }
+
   kickPlayer(room: Room, playerId: string): boolean {
     const deleted = room.players.delete(playerId);
+    if (room.hostPlayerId === playerId) {
+      room.hostPlayerId = null;
+    }
     room.lastActivityAt = Date.now();
     return deleted;
   }
@@ -131,6 +160,7 @@ export class RoomManager {
   snapshot(room: Room): RoomSnapshot {
     return {
       code: room.code,
+      hostPlayerId: room.hostPlayerId,
       activeGame: room.activeGame,
       players: Array.from(room.players.values()).map((p) => ({
         id: p.id,

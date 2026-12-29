@@ -18,9 +18,15 @@ export type OnlineGameId =
 
 export interface RoomSnapshot {
   code: string;
+  hostPlayerId: string | null;
   activeGame: OnlineGameId;
   players: RoomPlayer[];
   gameState: unknown;
+}
+
+export interface HostSecretPayload {
+  game: string;
+  data: unknown;
 }
 
 export async function checkServerHealth(serverUrl: string): Promise<boolean> {

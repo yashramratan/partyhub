@@ -21,8 +21,24 @@ export const MostLikelyGame: React.FC<{
   serverOnline: boolean;
   onCreateOrEnsureRoom: () => void;
   onKickPlayer: (id: string) => void;
+  hostPlayerId: string | null;
+  hostName: string;
+  onHostNameChange: (name: string) => void;
+  onToggleHostPlaying: (playing: boolean, name?: string) => void;
   setStickyBottom: (node: React.ReactNode) => void;
-}> = ({ socket, room, serverUrl, serverOnline, onCreateOrEnsureRoom, onKickPlayer, setStickyBottom }) => {
+}> = ({
+  socket,
+  room,
+  serverUrl,
+  serverOnline,
+  onCreateOrEnsureRoom,
+  onKickPlayer,
+  hostPlayerId,
+  hostName,
+  onHostNameChange,
+  onToggleHostPlaying,
+  setStickyBottom
+}) => {
   useEffect(() => {
     if (serverOnline && !room) onCreateOrEnsureRoom();
   }, [serverOnline, room, onCreateOrEnsureRoom]);
@@ -61,8 +77,20 @@ export const MostLikelyGame: React.FC<{
   }
   if (!room) return <div className="arcade-card p-5 text-center text-sm">Kamer aanmaken...</div>;
   if (!gState) {
-    return <OnlineLobbyPanel room={room} serverUrl={serverUrl} accent="#ec4899" onKickPlayer={onKickPlayer} />;
+    return (
+      <OnlineLobbyPanel
+        room={room}
+        serverUrl={serverUrl}
+        accent="#ec4899"
+        onKickPlayer={onKickPlayer}
+        hostName={hostName}
+        onHostNameChange={onHostNameChange}
+        onToggleHostPlaying={onToggleHostPlaying}
+      />
+    );
   }
+
+  const hostVoted = Boolean(hostPlayerId && gState.votedPlayerIds.includes(hostPlayerId));
 
   return (
     <div className="arcade-card p-5 space-y-4 text-center">
@@ -73,6 +101,34 @@ export const MostLikelyGame: React.FC<{
 
       {gState.phase === "vote" ? (
         <div className="space-y-3">
+          {hostPlayerId && (
+            <div className="p-3.5 rounded-2xl border space-y-2" style={{ backgroundColor: "var(--bg-input)", borderColor: "var(--border-glass)" }}>
+              <div className="text-xs font-bold uppercase text-pink-400">Jouw stem</div>
+              {hostVoted ? (
+                <p className="text-xs font-bold text-emerald-400">Jouw stem is ontvangen!</p>
+              ) : (
+                <div className="space-y-2">
+                  {room.players.map((p) => (
+                    <TactileButton
+                      key={p.id}
+                      variant="neutral"
+                      className="w-full"
+                      onClick={() =>
+                        socket?.emit("ml_vote", {
+                          code: room.code,
+                          playerId: hostPlayerId,
+                          targetId: p.id
+                        })
+                      }
+                    >
+                      {p.name}
+                    </TactileButton>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           <p className="text-sm font-bold" style={{ color: "var(--text-muted)" }}>
             Gestemd: {gState.votedPlayerIds.length} / {room.players.length}
           </p>

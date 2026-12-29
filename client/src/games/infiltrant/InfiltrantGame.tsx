@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from "react";
-import { Eye, Play, RotateCcw, Vote, WifiOff } from "lucide-react";
+import { Eye, EyeOff, Play, RotateCcw, Vote, WifiOff } from "lucide-react";
 import type { Socket } from "socket.io-client";
 import { OnlineLobbyPanel } from "../../components/OnlineLobbyPanel";
 import { SegmentedControl } from "../../components/SegmentedControl";
 import { TactileButton } from "../../components/TactileButton";
-import type { RoomSnapshot } from "../../lib/socket";
+import type { HostSecretPayload, RoomSnapshot } from "../../lib/socket";
 
 interface InfiltrantState {
   roundId: number;
@@ -28,18 +28,41 @@ export const InfiltrantGame: React.FC<{
   serverOnline: boolean;
   onCreateOrEnsureRoom: () => void;
   onKickPlayer: (id: string) => void;
+  hostPlayerId: string | null;
+  hostSecret: HostSecretPayload | null;
+  hostName: string;
+  onHostNameChange: (name: string) => void;
+  onToggleHostPlaying: (playing: boolean, name?: string) => void;
   setStickyBottom: (node: React.ReactNode) => void;
-}> = ({ socket, room, serverUrl, serverOnline, onCreateOrEnsureRoom, onKickPlayer, setStickyBottom }) => {
+}> = ({
+  socket,
+  room,
+  serverUrl,
+  serverOnline,
+  onCreateOrEnsureRoom,
+  onKickPlayer,
+  hostPlayerId,
+  hostSecret,
+  hostName,
+  onHostNameChange,
+  onToggleHostPlaying,
+  setStickyBottom
+}) => {
   const [variant, setVariant] = useState<"spyfall" | "undercover">("spyfall");
   const [infiltrantCount, setInfiltrantCount] = useState<number>(1);
   const [discussionMinutes, setDiscussionMinutes] = useState<number>(4);
   const [timerSec, setTimerSec] = useState<number>(0);
+  const [showRole, setShowRole] = useState(false);
 
   useEffect(() => {
     if (serverOnline && !room) onCreateOrEnsureRoom();
   }, [serverOnline, room, onCreateOrEnsureRoom]);
 
   const gState = room?.activeGame === "infiltrant" ? (room.gameState as InfiltrantState | null) : null;
+
+  useEffect(() => {
+    setShowRole(false);
+  }, [gState?.roundId, gState?.phase]);
 
   useEffect(() => {
     if (!gState || gState.phase !== "roles") return;
@@ -90,7 +113,15 @@ export const InfiltrantGame: React.FC<{
   if (!gState) {
     return (
       <div className="space-y-4">
-        <OnlineLobbyPanel room={room} serverUrl={serverUrl} accent="#ff3d6e" onKickPlayer={onKickPlayer} />
+        <OnlineLobbyPanel
+          room={room}
+          serverUrl={serverUrl}
+          accent="#ff3d6e"
+          onKickPlayer={onKickPlayer}
+          hostName={hostName}
+          onHostNameChange={onHostNameChange}
+          onToggleHostPlaying={onToggleHostPlaying}
+        />
         <div className="arcade-card p-4 space-y-4">
           <div>
             <p className="text-xs font-bold mb-2" style={{ color: "var(--text-muted)" }}>Spelvariant</p>
@@ -136,6 +167,12 @@ export const InfiltrantGame: React.FC<{
 
   const mm = String(Math.floor(timerSec / 60)).padStart(2, "0");
   const ss = String(timerSec % 60).padStart(2, "0");
+  const sec = (hostSecret?.game === "infiltrant" ? hostSecret.data : null) as {
+    isInfiltrant: boolean;
+    word: string | null;
+    category: string;
+  } | null;
+  const hostVoted = Boolean(hostPlayerId && gState.votedPlayerIds.includes(hostPlayerId));
 
   return (
     <div className="space-y-4">
@@ -150,6 +187,32 @@ export const InfiltrantGame: React.FC<{
             <p className="text-sm" style={{ color: "var(--text-muted)" }}>
               Iedereen bekijkt zijn geheime rol op zijn eigen telefoon. Stel elkaar vragen!
             </p>
+            {hostPlayerId && (
+              <div className="p-3.5 rounded-2xl border space-y-2.5 text-center" style={{ backgroundColor: "var(--bg-input)", borderColor: "var(--border-glass)" }}>
+                <div className="text-xs font-bold uppercase text-rose-400">Jouw Geheime Rol</div>
+                <TactileButton variant="neutral" className="w-full" onClick={() => setShowRole((v) => !v)}>
+                  {showRole ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  {showRole ? "Verberg rol" : "Tik om jouw rol te bekijken"}
+                </TactileButton>
+                {showRole && sec && (
+                  <div className="p-3 rounded-xl border" style={{ backgroundColor: "var(--bg-surface)", borderColor: "var(--border-glass)" }}>
+                    {sec.isInfiltrant ? (
+                      <>
+                        <div className="font-display text-xl font-bold text-rose-400">JIJ BENT DE INFILTRANT!</div>
+                        <p className="text-xs mt-1" style={{ color: "var(--text-muted)" }}>
+                          {sec.word ? `Jouw afwijkende woord: ${sec.word}` : "Je weet de geheime locatie niet. Doe alsof!"}
+                        </p>
+                      </>
+                    ) : (
+                      <>
+                        <div className="text-xs font-bold text-emerald-400">GEHEIME LOCATIE</div>
+                        <div className="font-display text-xl font-bold mt-1">{sec.word}</div>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
             <TactileButton
               variant="coral"
               className="w-full py-4 mt-2"
@@ -166,6 +229,35 @@ export const InfiltrantGame: React.FC<{
             <p className="text-sm" style={{ color: "var(--text-muted)" }}>
               Gestemd: {gState.votedPlayerIds.length} / {room.players.length}
             </p>
+            {hostPlayerId && (
+              <div className="p-3.5 rounded-2xl border space-y-2 text-center" style={{ backgroundColor: "var(--bg-input)", borderColor: "var(--border-glass)" }}>
+                <div className="text-xs font-bold uppercase text-rose-400">Jouw stem</div>
+                {hostVoted ? (
+                  <p className="text-xs font-bold text-emerald-400">Jouw stem is opgeslagen!</p>
+                ) : (
+                  <div className="space-y-2">
+                    {room.players
+                      .filter((p) => p.id !== hostPlayerId)
+                      .map((p) => (
+                        <TactileButton
+                          key={p.id}
+                          variant="neutral"
+                          className="w-full"
+                          onClick={() =>
+                            socket?.emit("infiltrant_vote", {
+                              code: room.code,
+                              playerId: hostPlayerId,
+                              targetId: p.id
+                            })
+                          }
+                        >
+                          Stem op {p.name}
+                        </TactileButton>
+                      ))}
+                  </div>
+                )}
+              </div>
+            )}
             <TactileButton
               variant="gold"
               className="w-full py-4 mt-2"

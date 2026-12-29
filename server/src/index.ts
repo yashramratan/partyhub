@@ -151,8 +151,16 @@ io.on("connection", (socket) => {
         return;
       }
       room.hostSocketId = socket.id;
+      if (room.hostPlayerId) {
+        const hostPlayer = room.players.get(room.hostPlayerId);
+        if (hostPlayer) {
+          hostPlayer.socketId = socket.id;
+          hostPlayer.connected = true;
+        }
+      }
       socket.join(room.code);
       ack?.({ ok: true, room: rooms.snapshot(room) });
+      sendPrivateSecrets(room);
     }
   );
 
@@ -204,12 +212,45 @@ io.on("connection", (socket) => {
   );
 
   socket.on(
+    "host_join_player",
+    (payload: { code?: string; name?: string }, ack?: (res: unknown) => void) => {
+      const room = rooms.getRoom(payload?.code ?? "");
+      if (!room || room.hostSocketId !== socket.id) {
+        ack?.({ ok: false, reason: "Geen host-toegang." });
+        return;
+      }
+      const res = rooms.setHostPlayer(room, payload?.name ?? "Host", socket.id);
+      if (!res.ok) {
+        ack?.({ ok: false, reason: res.reason });
+        return;
+      }
+      ack?.({ ok: true, playerId: res.player.id, room: rooms.snapshot(room) });
+      sendPrivateSecrets(room);
+      broadcastRoom(room);
+    }
+  );
+
+  socket.on(
+    "host_leave_player",
+    (payload: { code?: string }, ack?: (res: unknown) => void) => {
+      const room = rooms.getRoom(payload?.code ?? "");
+      if (!room || room.hostSocketId !== socket.id) {
+        ack?.({ ok: false, reason: "Geen host-toegang." });
+        return;
+      }
+      rooms.removeHostPlayer(room);
+      ack?.({ ok: true, room: rooms.snapshot(room) });
+      broadcastRoom(room);
+    }
+  );
+
+  socket.on(
     "kick_player",
     (payload: { code?: string; playerId?: string }) => {
       const room = rooms.getRoom(payload?.code ?? "");
       if (!room || room.hostSocketId !== socket.id || !payload?.playerId) return;
       const target = room.players.get(payload.playerId);
-      if (target?.socketId) {
+      if (target?.socketId && payload.playerId !== room.hostPlayerId) {
         io.to(target.socketId).emit("kicked", { reason: "Je bent verwijderd door de host." });
       }
       rooms.kickPlayer(room, payload.playerId);

@@ -5,6 +5,7 @@ export interface AppSettings {
   soundEnabled: boolean;
   hapticsEnabled: boolean;
   serverUrl: string;
+  hostName: string;
 }
 
 const SETTINGS_KEY = "partyhub_settings_v1";
@@ -19,7 +20,8 @@ export function loadSettings(): AppSettings {
         theme: "dark",
         soundEnabled: true,
         hapticsEnabled: true,
-        serverUrl: DEFAULT_SERVER_URL
+        serverUrl: DEFAULT_SERVER_URL,
+        hostName: "Host"
       };
     }
     const parsed = JSON.parse(raw);
@@ -29,14 +31,18 @@ export function loadSettings(): AppSettings {
       hapticsEnabled: parsed.hapticsEnabled ?? true,
       serverUrl: typeof parsed.serverUrl === "string" && parsed.serverUrl.trim()
         ? parsed.serverUrl.trim().replace(/\/+$/, "")
-        : DEFAULT_SERVER_URL
+        : DEFAULT_SERVER_URL,
+      hostName: typeof parsed.hostName === "string" && parsed.hostName.trim()
+        ? parsed.hostName.trim().slice(0, 20)
+        : "Host"
     };
   } catch {
     return {
       theme: "dark",
       soundEnabled: true,
       hapticsEnabled: true,
-      serverUrl: DEFAULT_SERVER_URL
+      serverUrl: DEFAULT_SERVER_URL,
+      hostName: "Host"
     };
   }
 }

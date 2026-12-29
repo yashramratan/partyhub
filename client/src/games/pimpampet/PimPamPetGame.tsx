@@ -38,8 +38,24 @@ export const PimPamPetGame: React.FC<{
   serverOnline: boolean;
   onCreateOrEnsureRoom: () => void;
   onKickPlayer: (id: string) => void;
+  hostPlayerId: string | null;
+  hostName: string;
+  onHostNameChange: (name: string) => void;
+  onToggleHostPlaying: (playing: boolean, name?: string) => void;
   setStickyBottom: (node: React.ReactNode) => void;
-}> = ({ socket, room, serverUrl, serverOnline, onCreateOrEnsureRoom, onKickPlayer, setStickyBottom }) => {
+}> = ({
+  socket,
+  room,
+  serverUrl,
+  serverOnline,
+  onCreateOrEnsureRoom,
+  onKickPlayer,
+  hostPlayerId,
+  hostName,
+  onHostNameChange,
+  onToggleHostPlaying,
+  setStickyBottom
+}) => {
   const [subMode, setSubMode] = useState<SubMode>("classic");
   const [phase, setPhase] = useState<"setup" | "play" | "end">("setup");
   const [excludeDifficult, setExcludeDifficult] = useState(true);
@@ -312,6 +328,9 @@ export const PimPamPetGame: React.FC<{
               serverUrl={serverUrl}
               accent="#ffaa00"
               onKickPlayer={onKickPlayer}
+              hostName={hostName}
+              onHostNameChange={onHostNameChange}
+              onToggleHostPlaying={onToggleHostPlaying}
             />
           ) : (
             <div className="arcade-card p-5 text-center text-sm">Kamer aanmaken...</div>
@@ -433,9 +452,18 @@ export const PimPamPetGame: React.FC<{
       currentLetter: string | null;
       isSpinning: boolean;
       buzzersOpen: boolean;
+      activeBuzzerPlayerId: string | null;
       activeBuzzerName: string | null;
+      lockedOutPlayerIds: string[];
       winnerName: string | null;
     } | null;
+
+    const hostLockedOut = Boolean(
+      hostPlayerId && pState?.lockedOutPlayerIds?.includes(hostPlayerId)
+    );
+    const hostBuzzed = Boolean(
+      hostPlayerId && pState?.activeBuzzerPlayerId === hostPlayerId
+    );
 
     if (pState?.winnerName) {
       const sorted = [...room.players].sort((a, b) => b.score - a.score);
@@ -479,7 +507,8 @@ export const PimPamPetGame: React.FC<{
         {pState?.activeBuzzerName ? (
           <div className="arcade-card p-4 space-y-3 border-emerald-500/50" style={{ backgroundColor: "rgba(0, 230, 118, 0.12)" }}>
             <div className="flex items-center justify-center gap-2 font-display text-xl font-bold text-emerald-400">
-              <Zap className="w-5 h-5" /> {pState.activeBuzzerName} heeft gebuzzed!
+              <Zap className="w-5 h-5" />{" "}
+              {hostBuzzed ? "JIJ hebt gebuzzed!" : `${pState.activeBuzzerName} heeft gebuzzed!`}
             </div>
             <div className="grid grid-cols-2 gap-2.5">
               <TactileButton variant="emerald" onClick={() => socket?.emit("ppp_judge", { code: room.code, correct: true })}>
@@ -491,8 +520,30 @@ export const PimPamPetGame: React.FC<{
             </div>
           </div>
         ) : (
-          <div className="arcade-card p-3.5 text-center text-sm font-bold">
-            {pState?.buzzersOpen ? "Buzzers staan OPEN — wacht op spelers!" : "Tik op de schijf om te draaien"}
+          <div className="space-y-3">
+            {hostPlayerId && pState && (
+              <TactileButton
+                variant="coral"
+                className="w-full py-5 text-xl"
+                disabled={!pState.buzzersOpen || hostLockedOut}
+                onClick={() => {
+                  if (!pState.buzzersOpen || hostLockedOut) return;
+                  sfx.buzzer();
+                  haptics.medium();
+                  socket?.emit("ppp_buzz", {
+                    code: room.code,
+                    playerId: hostPlayerId,
+                    roundId: pState.roundId
+                  });
+                }}
+              >
+                <Zap className="w-6 h-6" />
+                {hostLockedOut ? "Fout — wacht op volgende ronde" : "BUZZ! (Ik weet 'm!)"}
+              </TactileButton>
+            )}
+            <div className="arcade-card p-3.5 text-center text-sm font-bold">
+              {pState?.buzzersOpen ? "Buzzers staan OPEN — wacht op spelers!" : "Tik op de schijf om te draaien"}
+            </div>
           </div>
         )}
 

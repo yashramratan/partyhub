@@ -18,6 +18,7 @@ export interface RoomPlayer {
 export interface Room {
   code: string;
   hostSocketId: string | null;
+  hostPlayerId: string | null;
   tvSocketIds: Set<string>;
   players: Map<string, RoomPlayer>;
   activeGame: OnlineGameId;
@@ -28,6 +29,7 @@ export interface Room {
 
 export interface RoomSnapshot {
   code: string;
+  hostPlayerId: string | null;
   activeGame: OnlineGameId;
   players: Array<{
     id: string;
