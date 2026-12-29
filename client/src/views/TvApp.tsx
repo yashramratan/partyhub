@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Monitor, Smartphone, Trophy, Zap } from "lucide-react";
 import type { Socket } from "socket.io-client";
 import { SpinnerWheel } from "../components/SpinnerWheel";
@@ -12,7 +12,7 @@ import { createPartySocket, type RoomSnapshot } from "../lib/socket";
 function isCastReceiverDevice(): boolean {
   const ua = navigator.userAgent || "";
   const params = new URLSearchParams(window.location.search);
-  return /CrKey/i.test(ua) || params.get("cast") === "1";
+  return /CrKey|Chromecast|CastReceiver/i.test(ua) || params.get("cast") === "1";
 }
 
 export const TvApp: React.FC = () => {
@@ -20,6 +20,8 @@ export const TvApp: React.FC = () => {
   const initialRoom = (params.get("room") || "").toUpperCase();
   const [serverOrigin, setServerOrigin] = useState<string>(window.location.origin);
   const [roomCode, setRoomCode] = useState(initialRoom);
+  const roomCodeRef = useRef(initialRoom);
+  const castStartedRef = useRef(false);
   const [room, setRoom] = useState<RoomSnapshot | null>(null);
   const [socket, setSocket] = useState<Socket | null>(null);
   const [qrUrl, setQrUrl] = useState("");
@@ -30,76 +32,105 @@ export const TvApp: React.FC = () => {
   useKeepAwake(Boolean(room));
 
   useEffect(() => {
+    roomCodeRef.current = roomCode;
+  }, [roomCode]);
+
+  // 1. Manage Socket.IO connection
+  useEffect(() => {
     const s = createPartySocket(serverOrigin);
     setSocket(s);
     s.on("room_state", (snap: RoomSnapshot) => setRoom(snap));
     s.on("ppp_spin_started", (data: { targetLetter: string }) => {
       setSpinTrigger({ token: Date.now() + Math.random(), targetLetter: data.targetLetter });
     });
-
-    const targetCode = roomCode || initialRoom;
-    if (targetCode) {
-      s.emit("join_tv", { code: targetCode }, (res: { ok: boolean; room?: RoomSnapshot; reason?: string }) => {
-        if (res?.ok && res.room) setRoom(res.room);
-        else setError(res?.reason ?? "Kamer niet gevonden.");
-      });
-    }
+    s.on("connect", () => {
+      const code = roomCodeRef.current.trim().toUpperCase();
+      if (code.length === 4) {
+        s.emit("join_tv", { code }, (res: { ok: boolean; room?: RoomSnapshot; reason?: string }) => {
+          if (res?.ok && res.room) {
+            setRoom(res.room);
+            setError("");
+          }
+        });
+      }
+    });
 
     return () => {
       s.disconnect();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [serverOrigin]);
 
-  // Official Google Cast Web Receiver SDK (loaded only when opened on a Cast device)
+  // 2. Join room cleanly whenever socket or roomCode changes
+  useEffect(() => {
+    const code = roomCode.trim().toUpperCase();
+    if (!socket || code.length !== 4) return;
+    socket.emit("join_tv", { code }, (res: { ok: boolean; room?: RoomSnapshot; reason?: string }) => {
+      if (res?.ok && res.room) {
+        setRoom(res.room);
+        setError("");
+      } else {
+        setError(res?.reason ?? "Kamer niet gevonden.");
+      }
+    });
+  }, [socket, roomCode]);
+
+  // 3. Official Google Cast Web Receiver SDK (initialized strictly once)
   useEffect(() => {
     if (!isCastReceiverDevice()) return;
     let cancelled = false;
 
     const startReceiver = () => {
-      if (cancelled) return;
+      if (cancelled || castStartedRef.current) return;
       const w = window as unknown as {
         cast?: {
           framework?: {
+            CastReceiverOptions?: new () => {
+              disableIdleTimeout?: boolean;
+              customNamespaces?: Record<string, string>;
+            };
+            system?: {
+              MessageType?: { JSON?: string };
+            };
             CastReceiverContext?: {
               getInstance: () => {
                 addCustomMessageListener: (
                   ns: string,
                   cb: (ev: { data: unknown }) => void
                 ) => void;
-                start: (opts: { disableIdleTimeout?: boolean }) => void;
+                start: (opts: unknown) => void;
               };
             };
           };
         };
       };
-      const ctx = w.cast?.framework?.CastReceiverContext?.getInstance();
-      if (!ctx) return;
+      const fw = w.cast?.framework;
+      const ctx = fw?.CastReceiverContext?.getInstance();
+      if (!ctx || !fw) return;
+
+      castStartedRef.current = true;
 
       ctx.addCustomMessageListener(CAST_NAMESPACE, (event) => {
         try {
           const raw = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
           const payload = raw as { roomCode?: string; serverUrl?: string };
-          if (payload?.serverUrl) {
-            setServerOrigin(payload.serverUrl.replace(/\/+$/, ""));
+          if (payload?.serverUrl && typeof payload.serverUrl === "string") {
+            const clean = payload.serverUrl.trim().replace(/\/+$/, "");
+            if (clean) setServerOrigin(clean);
           }
-          if (payload?.roomCode) {
-            const code = payload.roomCode.trim().toUpperCase();
-            setRoomCode(code);
-            socket?.emit(
-              "join_tv",
-              { code },
-              (res: { ok: boolean; room?: RoomSnapshot; reason?: string }) => {
-                if (res?.ok && res.room) setRoom(res.room);
-              }
-            );
+          if (payload?.roomCode && typeof payload.roomCode === "string") {
+            setRoomCode(payload.roomCode.trim().toUpperCase());
           }
         } catch {
           // ignore malformed Cast messages
         }
       });
 
-      ctx.start({ disableIdleTimeout: true });
+      const options = fw.CastReceiverOptions ? new fw.CastReceiverOptions() : {};
+      options.disableIdleTimeout = true;
+      const jsonType = fw.system?.MessageType?.JSON ?? "JSON";
+      options.customNamespaces = { [CAST_NAMESPACE]: jsonType };
+
+      ctx.start(options);
       setCastReady(true);
     };
 
@@ -110,7 +141,7 @@ export const TvApp: React.FC = () => {
     }
 
     const script = document.createElement("script");
-    script.src = "//www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js";
+    script.src = "https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js";
     script.async = true;
     script.dataset.castCaf = "1";
     script.onload = startReceiver;
@@ -119,7 +150,7 @@ export const TvApp: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [socket]);
+  }, []);
 
   useEffect(() => {
     if (!room) return;

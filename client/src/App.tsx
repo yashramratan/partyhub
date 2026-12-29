@@ -78,6 +78,7 @@ const HostHubApp: React.FC = () => {
   const [room, setRoom] = useState<RoomSnapshot | null>(null);
   const [hostSecret, setHostSecret] = useState<HostSecretPayload | null>(null);
   const [serverUpdateRequired, setServerUpdateRequired] = useState<string | null>(null);
+  const [castBannerError, setCastBannerError] = useState<string | null>(null);
   const [confirmExitOpen, setConfirmExitOpen] = useState(false);
   const [stickyBottom, setStickyBottom] = useState<React.ReactNode>(null);
 
@@ -319,7 +320,7 @@ const HostHubApp: React.FC = () => {
   }, [activeView, confirmExitOpen, goBack]);
 
   const castButton =
-    cast.available && (activeMeta?.isOnline || Boolean(room)) ? (
+    cast.isNative && (activeMeta?.isOnline || Boolean(room)) ? (
       <button
         type="button"
         aria-label="Cast naar TV"
@@ -327,7 +328,14 @@ const HostHubApp: React.FC = () => {
         onClick={() => {
           sfx.tap();
           haptics.light();
-          cast.openCastDialog();
+          if (cast.available) {
+            setCastBannerError(null);
+            cast.openCastDialog();
+          } else {
+            setCastBannerError(
+              cast.error || "Google Cast wordt geladen of is niet beschikbaar op dit toestel."
+            );
+          }
         }}
         className="w-10 h-10 rounded-xl flex items-center justify-center border cursor-pointer active:scale-95 transition-transform"
         style={{
@@ -372,6 +380,19 @@ const HostHubApp: React.FC = () => {
               Installeer de nieuwste APK voor volledige compatibiliteit.
             </div>
           </div>
+        </div>
+      )}
+
+      {(castBannerError || cast.error) && (
+        <div className="arcade-card p-3 mb-4 border-rose-500/40 bg-rose-500/10 flex items-center justify-between gap-3 text-xs">
+          <span className="font-bold text-rose-300">{castBannerError || cast.error}</span>
+          <button
+            type="button"
+            onClick={() => setCastBannerError(null)}
+            className="font-bold text-rose-400 cursor-pointer shrink-0"
+          >
+            Sluit
+          </button>
         </div>
       )}
 

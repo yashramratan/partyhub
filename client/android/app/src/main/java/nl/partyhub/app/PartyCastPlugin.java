@@ -2,6 +2,7 @@ package nl.partyhub.app;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.view.ContextThemeWrapper;
 
 import androidx.annotation.NonNull;
 import androidx.mediarouter.app.MediaRouteChooserDialog;
@@ -19,10 +20,13 @@ import com.google.android.gms.cast.framework.SessionManagerListener;
 
 import org.json.JSONObject;
 
+import java.util.concurrent.Executors;
+
 @CapacitorPlugin(name = "PartyCast")
 public class PartyCastPlugin extends Plugin {
     public static final String CAST_NAMESPACE = "urn:x-cast:nl.partyhub.cast";
-    private CastContext castContext;
+    private volatile CastContext castContext;
+    private volatile String initError = null;
 
     private final SessionManagerListener<CastSession> sessionListener = new SessionManagerListener<CastSession>() {
         @Override
@@ -67,14 +71,21 @@ public class PartyCastPlugin extends Plugin {
 
     @Override
     public void load() {
-        getActivity().runOnUiThread(() -> {
-            try {
-                castContext = CastContext.getSharedInstance(getContext());
-                castContext.getSessionManager().addSessionManagerListener(sessionListener, CastSession.class);
-            } catch (Exception ignored) {
-                castContext = null;
-            }
-        });
+        try {
+            CastContext.getSharedInstance(getContext(), Executors.newSingleThreadExecutor())
+                    .addOnSuccessListener(ctx -> getActivity().runOnUiThread(() -> {
+                        castContext = ctx;
+                        initError = null;
+                        ctx.getSessionManager().addSessionManagerListener(sessionListener, CastSession.class);
+                    }))
+                    .addOnFailureListener(e -> {
+                        castContext = null;
+                        initError = e.getMessage();
+                    });
+        } catch (Exception e) {
+            castContext = null;
+            initError = e.getMessage();
+        }
     }
 
     @Override
@@ -101,15 +112,11 @@ public class PartyCastPlugin extends Plugin {
         getActivity().runOnUiThread(() -> {
             JSObject ret = new JSObject();
             if (castContext == null) {
-                try {
-                    castContext = CastContext.getSharedInstance(getContext());
-                } catch (Exception ignored) {
-                    castContext = null;
-                }
-            }
-            if (castContext == null) {
                 ret.put("available", false);
                 ret.put("connected", false);
+                if (initError != null) {
+                    ret.put("error", initError);
+                }
                 call.resolve(ret);
                 return;
             }
@@ -130,20 +137,27 @@ public class PartyCastPlugin extends Plugin {
     public void openCastDialog(PluginCall call) {
         getActivity().runOnUiThread(() -> {
             if (castContext == null) {
-                call.reject("Google Cast is niet beschikbaar op dit toestel.");
+                call.reject(initError != null
+                        ? "Google Cast fout: " + initError
+                        : "Google Cast is niet beschikbaar op dit toestel.");
                 return;
             }
-            SessionManager sm = castContext.getSessionManager();
-            CastSession session = sm.getCurrentCastSession();
-            if (session != null && session.isConnected()) {
-                MediaRouteControllerDialog controller = new MediaRouteControllerDialog(getActivity());
-                controller.show();
-            } else {
-                MediaRouteChooserDialog chooser = new MediaRouteChooserDialog(getActivity());
-                chooser.setRouteSelector(castContext.getMergedSelector());
-                chooser.show();
+            try {
+                Context themedCtx = new ContextThemeWrapper(getActivity(), R.style.AppTheme);
+                SessionManager sm = castContext.getSessionManager();
+                CastSession session = sm.getCurrentCastSession();
+                if (session != null && session.isConnected()) {
+                    MediaRouteControllerDialog controller = new MediaRouteControllerDialog(themedCtx);
+                    controller.show();
+                } else {
+                    MediaRouteChooserDialog chooser = new MediaRouteChooserDialog(themedCtx);
+                    chooser.setRouteSelector(castContext.getMergedSelector());
+                    chooser.show();
+                }
+                call.resolve();
+            } catch (Exception e) {
+                call.reject("Kon Cast-dialoog niet openen: " + e.getMessage());
             }
-            call.resolve();
         });
     }
 

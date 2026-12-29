@@ -9,6 +9,7 @@ interface CastStatusResult {
   connected: boolean;
   deviceName?: string;
   appId?: string;
+  error?: string;
 }
 
 interface PartyCastPluginInterface {
@@ -33,27 +34,40 @@ export function usePartyCast(
   const [available, setAvailable] = useState(false);
   const [connected, setConnected] = useState(false);
   const [deviceName, setDeviceName] = useState<string | undefined>(undefined);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isNative) return;
     let handle: PluginListenerHandle | null = null;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
     let cancelled = false;
 
-    PartyCast.getStatus()
-      .then((res) => {
-        if (cancelled) return;
-        setAvailable(Boolean(res.available));
-        setConnected(Boolean(res.connected));
-        setDeviceName(res.deviceName);
-      })
-      .catch(() => {
-        if (!cancelled) setAvailable(false);
-      });
+    const refreshStatus = (allowRetry: boolean) => {
+      PartyCast.getStatus()
+        .then((res) => {
+          if (cancelled) return;
+          setAvailable(Boolean(res.available));
+          setConnected(Boolean(res.connected));
+          setDeviceName(res.deviceName);
+          setError(res.error ?? null);
+          if (!res.available && allowRetry) {
+            retryTimer = setTimeout(() => refreshStatus(false), 1200);
+          }
+        })
+        .catch((err: unknown) => {
+          if (cancelled) return;
+          setAvailable(false);
+          setError(err instanceof Error ? err.message : "Cast niet beschikbaar.");
+        });
+    };
+
+    refreshStatus(true);
 
     PartyCast.addListener("castStateChanged", (state) => {
       if (cancelled) return;
       setConnected(Boolean(state.connected));
       setDeviceName(state.deviceName);
+      if (state.connected) setError(null);
     })
       .then((h) => {
         if (cancelled) h.remove();
@@ -63,6 +77,7 @@ export function usePartyCast(
 
     return () => {
       cancelled = true;
+      if (retryTimer) clearTimeout(retryTimer);
       handle?.remove().catch(() => {});
     };
   }, [isNative]);
@@ -82,21 +97,32 @@ export function usePartyCast(
     [isNative, connected, roomCode, serverUrl]
   );
 
+  // Send immediately + retry at 1.5s and 3.5s so a cold-booting Chromecast receiver catches it
   useEffect(() => {
-    if (connected && roomCode) {
-      sendRoomNow(roomCode);
-    }
+    if (!connected || !roomCode) return;
+    sendRoomNow(roomCode);
+    const t1 = setTimeout(() => sendRoomNow(roomCode), 1500);
+    const t2 = setTimeout(() => sendRoomNow(roomCode), 3500);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
   }, [connected, roomCode, sendRoomNow]);
 
   const openCastDialog = useCallback(() => {
     if (!isNative) return;
-    PartyCast.openCastDialog().catch(() => {});
+    setError(null);
+    PartyCast.openCastDialog().catch((err: unknown) => {
+      setError(err instanceof Error ? err.message : "Kon Cast-dialoog niet openen.");
+    });
   }, [isNative]);
 
   return {
+    isNative,
     available,
     connected,
     deviceName,
+    error,
     openCastDialog,
     sendRoomNow
   };
