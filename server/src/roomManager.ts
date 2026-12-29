@@ -28,6 +28,7 @@ export class RoomManager {
       players: new Map(),
       activeGame: "lobby",
       gameState: null,
+      customPools: {},
       createdAt: now,
       lastActivityAt: now
     };

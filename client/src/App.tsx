@@ -13,9 +13,11 @@ import { WoordRushGame } from "./games/woordrush/WoordRushGame";
 import { sfx } from "./lib/audio";
 import { GAMES_META, type GameId } from "./lib/gamesMeta";
 import { haptics } from "./lib/haptics";
+import { useKeepAwake } from "./lib/keepAwake";
 import { checkServerHealth, createPartySocket, type HostSecretPayload, type RoomSnapshot } from "./lib/socket";
 import { loadSettings, saveSettings, type AppSettings } from "./lib/storage";
 import { HubHome } from "./views/HubHome";
+import { ListsManagerView } from "./views/ListsManagerView";
 import { PlayApp } from "./views/PlayApp";
 import { SettingsView } from "./views/SettingsView";
 import { TvApp } from "./views/TvApp";
@@ -31,12 +33,17 @@ export function App() {
 
 const HostHubApp: React.FC = () => {
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
-  const [activeView, setActiveView] = useState<"home" | "settings" | GameId>("home");
+  const [activeView, setActiveView] = useState<"home" | "settings" | "lists" | GameId>("home");
+  const [listsInitialGame, setListsInitialGame] = useState<GameId>("woordrush");
+  const [listsReturnGame, setListsReturnGame] = useState<GameId | null>(null);
+  const [contentVersion, setContentVersion] = useState(0);
   const [serverOnline, setServerOnline] = useState<boolean>(false);
   const [socket, setSocket] = useState<Socket | null>(null);
   const [room, setRoom] = useState<RoomSnapshot | null>(null);
   const [hostSecret, setHostSecret] = useState<HostSecretPayload | null>(null);
   const [stickyBottom, setStickyBottom] = useState<React.ReactNode>(null);
+
+  useKeepAwake(activeView !== "home" && activeView !== "settings" && activeView !== "lists");
 
   useEffect(() => {
     sfx.enabled = settings.soundEnabled;
@@ -149,14 +156,30 @@ const HostHubApp: React.FC = () => {
       ? "PartyHub"
       : activeView === "settings"
       ? "Instellingen"
+      : activeView === "lists"
+      ? "Lijsten & Vragen"
       : activeMeta?.title ?? "PartyHub";
 
   const goBack = () => {
-    if (room && socket && activeView !== "home" && activeView !== "settings") {
+    if (activeView === "lists" && listsReturnGame) {
+      const target = listsReturnGame;
+      setListsReturnGame(null);
+      setActiveView(target);
+      return;
+    }
+    if (room && socket && activeView !== "home" && activeView !== "settings" && activeView !== "lists") {
       socket.emit("select_game", { code: room.code, game: "lobby" });
     }
     setStickyBottom(null);
+    setListsReturnGame(null);
     setActiveView("home");
+  };
+
+  const openListsFor = (gameId: GameId, returnToGame = true) => {
+    setListsInitialGame(gameId);
+    setListsReturnGame(returnToGame ? gameId : null);
+    setStickyBottom(null);
+    setActiveView("lists");
   };
 
   return (
@@ -179,6 +202,14 @@ const HostHubApp: React.FC = () => {
           serverOnline={serverOnline}
           onSelectGame={(id) => setActiveView(id)}
           onOpenSettings={() => setActiveView("settings")}
+          onOpenLists={() => openListsFor("woordrush", false)}
+        />
+      )}
+
+      {activeView === "lists" && (
+        <ListsManagerView
+          initialGameId={listsInitialGame}
+          onStoreChanged={() => setContentVersion((v) => v + 1)}
         />
       )}
 
@@ -191,7 +222,13 @@ const HostHubApp: React.FC = () => {
         />
       )}
 
-      {activeView === "woordrush" && <WoordRushGame setStickyBottom={setStickyBottom} />}
+      {activeView === "woordrush" && (
+        <WoordRushGame
+          contentVersion={contentVersion}
+          onOpenLists={() => openListsFor("woordrush")}
+          setStickyBottom={setStickyBottom}
+        />
+      )}
 
       {activeView === "pimpampet" && (
         <PimPamPetGame
@@ -205,11 +242,19 @@ const HostHubApp: React.FC = () => {
           hostName={settings.hostName}
           onHostNameChange={handleHostNameChange}
           onToggleHostPlaying={handleToggleHostPlaying}
+          contentVersion={contentVersion}
+          onOpenLists={() => openListsFor("pimpampet")}
           setStickyBottom={setStickyBottom}
         />
       )}
 
-      {activeView === "headsup" && <HeadsUpGame setStickyBottom={setStickyBottom} />}
+      {activeView === "headsup" && (
+        <HeadsUpGame
+          contentVersion={contentVersion}
+          onOpenLists={() => openListsFor("headsup")}
+          setStickyBottom={setStickyBottom}
+        />
+      )}
 
       {activeView === "infiltrant" && (
         <InfiltrantGame
@@ -224,6 +269,8 @@ const HostHubApp: React.FC = () => {
           hostName={settings.hostName}
           onHostNameChange={handleHostNameChange}
           onToggleHostPlaying={handleToggleHostPlaying}
+          contentVersion={contentVersion}
+          onOpenLists={() => openListsFor("infiltrant")}
           setStickyBottom={setStickyBottom}
         />
       )}
@@ -240,6 +287,8 @@ const HostHubApp: React.FC = () => {
           hostName={settings.hostName}
           onHostNameChange={handleHostNameChange}
           onToggleHostPlaying={handleToggleHostPlaying}
+          contentVersion={contentVersion}
+          onOpenLists={() => openListsFor("blufquiz")}
           setStickyBottom={setStickyBottom}
         />
       )}
@@ -256,6 +305,8 @@ const HostHubApp: React.FC = () => {
           hostName={settings.hostName}
           onHostNameChange={handleHostNameChange}
           onToggleHostPlaying={handleToggleHostPlaying}
+          contentVersion={contentVersion}
+          onOpenLists={() => openListsFor("mostlikely")}
           setStickyBottom={setStickyBottom}
         />
       )}
@@ -272,6 +323,8 @@ const HostHubApp: React.FC = () => {
           hostName={settings.hostName}
           onHostNameChange={handleHostNameChange}
           onToggleHostPlaying={handleToggleHostPlaying}
+          contentVersion={contentVersion}
+          onOpenLists={() => openListsFor("pubquiz")}
           setStickyBottom={setStickyBottom}
         />
       )}
@@ -289,6 +342,8 @@ const HostHubApp: React.FC = () => {
           hostName={settings.hostName}
           onHostNameChange={handleHostNameChange}
           onToggleHostPlaying={handleToggleHostPlaying}
+          contentVersion={contentVersion}
+          onOpenLists={() => openListsFor("wavelength")}
           setStickyBottom={setStickyBottom}
         />
       )}

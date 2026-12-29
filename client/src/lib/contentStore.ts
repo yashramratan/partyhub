@@ -1,0 +1,415 @@
+import blufquizBuiltIn from "../content/blufquiz.json";
+import headsupBuiltIn from "../content/headsup.json";
+import infiltrantBuiltIn from "../content/infiltrant.json";
+import mostlikelyBuiltIn from "../content/mostlikely.json";
+import pimpampetBuiltIn from "../content/pimpampet.json";
+import pubquizBuiltIn from "../content/pubquiz.json";
+import wavelengthBuiltIn from "../content/wavelength.json";
+import woordrushBuiltIn from "../content/woordrush.json";
+import type { GameId } from "./gamesMeta";
+import { loadCustomItems } from "./storage";
+
+export interface WoordRushItem {
+  id: string;
+  word: string;
+  category: string;
+  isCustom?: boolean;
+}
+
+export interface PimPamPetContentItem {
+  id: string;
+  text: string;
+  category: string;
+  isCustom?: boolean;
+}
+
+export interface HeadsUpContentItem {
+  id: string;
+  word: string;
+  category: string;
+  isCustom?: boolean;
+}
+
+export interface InfiltrantContentItem {
+  id: string;
+  location: string;
+  undercoverWord: string;
+  category: string;
+  isCustom?: boolean;
+}
+
+export interface BlufQuizContentItem {
+  id: string;
+  prompt: string;
+  realAnswer: string;
+  category: string;
+  isCustom?: boolean;
+}
+
+export interface MostLikelyContentItem {
+  id: string;
+  prompt: string;
+  category: string;
+  isCustom?: boolean;
+}
+
+export interface PubQuizContentItem {
+  id: string;
+  category: string;
+  question: string;
+  answer: string;
+  options?: string[];
+  isCustom?: boolean;
+}
+
+export interface WavelengthContentItem {
+  id: string;
+  theme: string;
+  left: string;
+  right: string;
+  isCustom?: boolean;
+}
+
+export interface CustomItemsMap {
+  woordrush: WoordRushItem[];
+  pimpampet: PimPamPetContentItem[];
+  headsup: HeadsUpContentItem[];
+  infiltrant: InfiltrantContentItem[];
+  blufquiz: BlufQuizContentItem[];
+  mostlikely: MostLikelyContentItem[];
+  pubquiz: PubQuizContentItem[];
+  wavelength: WavelengthContentItem[];
+}
+
+export interface ContentStoreData {
+  version: 2;
+  disabledCategories: Partial<Record<GameId, string[]>>;
+  customItems: CustomItemsMap;
+}
+
+const STORE_KEY = "partyhub_content_store_v2";
+
+function emptyCustomItems(): CustomItemsMap {
+  return {
+    woordrush: [],
+    pimpampet: [],
+    headsup: [],
+    infiltrant: [],
+    blufquiz: [],
+    mostlikely: [],
+    pubquiz: [],
+    wavelength: []
+  };
+}
+
+export function loadContentStore(): ContentStoreData {
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<ContentStoreData>;
+      return {
+        version: 2,
+        disabledCategories: parsed.disabledCategories ?? {},
+        customItems: {
+          ...emptyCustomItems(),
+          ...(parsed.customItems ?? {})
+        }
+      };
+    }
+
+    // Migrate legacy custom items if present
+    const migrated = emptyCustomItems();
+    const oldWr = loadCustomItems<string>("woordrush");
+    migrated.woordrush = oldWr.map((word, idx) => ({
+      id: `c_wr_${Date.now()}_${idx}`,
+      word,
+      category: "Eigen woorden",
+      isCustom: true
+    }));
+    const oldPpp = loadCustomItems<string>("pimpampet");
+    migrated.pimpampet = oldPpp.map((text, idx) => ({
+      id: `c_ppp_${Date.now()}_${idx}`,
+      text,
+      category: "Eigen vraag",
+      isCustom: true
+    }));
+    const oldHu = loadCustomItems<string>("headsup");
+    migrated.headsup = oldHu.map((word, idx) => ({
+      id: `c_hu_${Date.now()}_${idx}`,
+      word,
+      category: "Eigen woorden",
+      isCustom: true
+    }));
+
+    const initial: ContentStoreData = {
+      version: 2,
+      disabledCategories: {},
+      customItems: migrated
+    };
+    saveContentStore(initial);
+    return initial;
+  } catch {
+    return {
+      version: 2,
+      disabledCategories: {},
+      customItems: emptyCustomItems()
+    };
+  }
+}
+
+export function saveContentStore(data: ContentStoreData): void {
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify(data));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function getBuiltInItems(gameId: "woordrush"): WoordRushItem[];
+export function getBuiltInItems(gameId: "pimpampet"): PimPamPetContentItem[];
+export function getBuiltInItems(gameId: "headsup"): HeadsUpContentItem[];
+export function getBuiltInItems(gameId: "infiltrant"): InfiltrantContentItem[];
+export function getBuiltInItems(gameId: "blufquiz"): BlufQuizContentItem[];
+export function getBuiltInItems(gameId: "mostlikely"): MostLikelyContentItem[];
+export function getBuiltInItems(gameId: "pubquiz"): PubQuizContentItem[];
+export function getBuiltInItems(gameId: "wavelength"): WavelengthContentItem[];
+export function getBuiltInItems(gameId: GameId): unknown[];
+export function getBuiltInItems(gameId: GameId): unknown[] {
+  switch (gameId) {
+    case "woordrush":
+      return woordrushBuiltIn.categories.flatMap((cat) =>
+        cat.words.map((word, idx) => ({
+          id: `wr_${cat.id}_${idx}`,
+          word,
+          category: cat.label
+        }))
+      );
+    case "pimpampet":
+      return pimpampetBuiltIn;
+    case "headsup":
+      return headsupBuiltIn;
+    case "infiltrant":
+      return infiltrantBuiltIn;
+    case "blufquiz":
+      return blufquizBuiltIn;
+    case "mostlikely":
+      return mostlikelyBuiltIn;
+    case "pubquiz":
+      return pubquizBuiltIn;
+    case "wavelength":
+      return wavelengthBuiltIn;
+  }
+}
+
+export function getItemCategory(gameId: GameId, item: Record<string, unknown>): string {
+  if (gameId === "wavelength") {
+    return String(item.theme || "Algemeen");
+  }
+  return String(item.category || "Algemeen");
+}
+
+export function getCategoriesForGame(
+  gameId: GameId,
+  store: ContentStoreData
+): Array<{ name: string; count: number; enabled: boolean }> {
+  const builtIn = getBuiltInItems(gameId) as Array<Record<string, unknown>>;
+  const custom = (store.customItems[gameId] ?? []) as unknown as Array<Record<string, unknown>>;
+  const disabled = new Set(store.disabledCategories[gameId] ?? []);
+  const counts = new Map<string, number>();
+
+  for (const item of [...builtIn, ...custom]) {
+    const cat = getItemCategory(gameId, item);
+    counts.set(cat, (counts.get(cat) ?? 0) + 1);
+  }
+
+  return Array.from(counts.entries()).map(([name, count]) => ({
+    name,
+    count,
+    enabled: !disabled.has(name)
+  }));
+}
+
+export function getEffectivePool<T = Record<string, unknown>>(
+  gameId: GameId,
+  store: ContentStoreData,
+  selectedCategories?: string[]
+): T[] {
+  const builtIn = getBuiltInItems(gameId) as Array<Record<string, unknown>>;
+  const custom = (store.customItems[gameId] ?? []) as unknown as Array<Record<string, unknown>>;
+  const all = [...builtIn, ...custom];
+  const disabled = new Set(store.disabledCategories[gameId] ?? []);
+  const filterSet =
+    selectedCategories && selectedCategories.length > 0
+      ? new Set(selectedCategories)
+      : null;
+
+  const filtered = all.filter((item) => {
+    const cat = getItemCategory(gameId, item);
+    if (filterSet) return filterSet.has(cat);
+    return !disabled.has(cat);
+  });
+
+  return (filtered.length > 0 ? filtered : all) as T[];
+}
+
+export function toggleCategoryInStore(
+  store: ContentStoreData,
+  gameId: GameId,
+  categoryName: string
+): ContentStoreData {
+  const current = new Set(store.disabledCategories[gameId] ?? []);
+  if (current.has(categoryName)) {
+    current.delete(categoryName);
+  } else {
+    current.add(categoryName);
+  }
+  const next: ContentStoreData = {
+    ...store,
+    disabledCategories: {
+      ...store.disabledCategories,
+      [gameId]: Array.from(current)
+    }
+  };
+  saveContentStore(next);
+  return next;
+}
+
+export function enableAllCategoriesInStore(
+  store: ContentStoreData,
+  gameId: GameId
+): ContentStoreData {
+  const next: ContentStoreData = {
+    ...store,
+    disabledCategories: {
+      ...store.disabledCategories,
+      [gameId]: []
+    }
+  };
+  saveContentStore(next);
+  return next;
+}
+
+export function addCustomItemToStore<K extends GameId>(
+  store: ContentStoreData,
+  gameId: K,
+  item: Omit<CustomItemsMap[K][number], "id" | "isCustom">
+): ContentStoreData {
+  const id = `c_${gameId}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  const newItem = { ...item, id, isCustom: true } as CustomItemsMap[K][number];
+  const next: ContentStoreData = {
+    ...store,
+    customItems: {
+      ...store.customItems,
+      [gameId]: [...store.customItems[gameId], newItem]
+    }
+  };
+  saveContentStore(next);
+  return next;
+}
+
+export function updateCustomItemInStore<K extends GameId>(
+  store: ContentStoreData,
+  gameId: K,
+  id: string,
+  patch: Partial<CustomItemsMap[K][number]>
+): ContentStoreData {
+  const list = store.customItems[gameId].map((it) =>
+    it.id === id ? ({ ...it, ...patch, id, isCustom: true } as CustomItemsMap[K][number]) : it
+  );
+  const next: ContentStoreData = {
+    ...store,
+    customItems: {
+      ...store.customItems,
+      [gameId]: list
+    }
+  };
+  saveContentStore(next);
+  return next;
+}
+
+export function deleteCustomItemFromStore(
+  store: ContentStoreData,
+  gameId: GameId,
+  id: string
+): ContentStoreData {
+  const list = store.customItems[gameId].filter((it) => it.id !== id);
+  const next: ContentStoreData = {
+    ...store,
+    customItems: {
+      ...store.customItems,
+      [gameId]: list
+    }
+  };
+  saveContentStore(next);
+  return next;
+}
+
+export function exportContentJson(store = loadContentStore()): string {
+  return JSON.stringify(
+    {
+      app: "PartyHub",
+      version: 2,
+      exportedAt: new Date().toISOString(),
+      data: store
+    },
+    null,
+    2
+  );
+}
+
+export function importContentJson(
+  raw: string,
+  currentStore = loadContentStore()
+): { ok: true; store: ContentStoreData; importedCount: number } | { ok: false; error: string } {
+  try {
+    const parsed = JSON.parse(raw) as {
+      data?: Partial<ContentStoreData>;
+      customItems?: Partial<CustomItemsMap>;
+      disabledCategories?: Partial<Record<GameId, string[]>>;
+    };
+    const sourceData = parsed.data ?? parsed;
+    if (!sourceData || typeof sourceData !== "object" || !sourceData.customItems) {
+      return { ok: false, error: "Ongeldig PartyHub JSON-formaat." };
+    }
+
+    const nextCustom: CustomItemsMap = { ...currentStore.customItems };
+    let importedCount = 0;
+
+    (Object.keys(emptyCustomItems()) as GameId[]).forEach((gid) => {
+      const incoming = sourceData.customItems?.[gid];
+      if (!Array.isArray(incoming)) return;
+      const existing = nextCustom[gid] as unknown as Array<Record<string, unknown>>;
+      const existingSignatures = new Set(
+        existing.map((e) => JSON.stringify({ ...e, id: undefined }))
+      );
+
+      for (const rawItem of incoming) {
+        if (!rawItem || typeof rawItem !== "object") continue;
+        const clean = { ...(rawItem as unknown as Record<string, unknown>) };
+        const sig = JSON.stringify({ ...clean, id: undefined });
+        if (!existingSignatures.has(sig)) {
+          existingSignatures.add(sig);
+          existing.push({
+            ...clean,
+            id: String(clean.id || `imp_${gid}_${Date.now()}_${importedCount}`),
+            isCustom: true
+          });
+          importedCount += 1;
+        }
+      }
+    });
+
+    const nextStore: ContentStoreData = {
+      version: 2,
+      disabledCategories: {
+        ...currentStore.disabledCategories,
+        ...(sourceData.disabledCategories ?? {})
+      },
+      customItems: nextCustom
+    };
+    saveContentStore(nextStore);
+    return { ok: true, store: nextStore, importedCount };
+  } catch {
+    return { ok: false, error: "Kon JSON niet lezen. Controleer het bestand." };
+  }
+}

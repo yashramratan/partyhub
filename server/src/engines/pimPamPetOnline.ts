@@ -47,12 +47,18 @@ export function initPimPamPet(
 ): PimPamPetState {
   const used = getUsed(room.code);
   used.clear();
-  const q = pickRandom(CONTENT.pimpampet, used);
+  const pool =
+    (room.customPools.pimpampet as PimPamPetItem[] | undefined)?.length
+      ? (room.customPools.pimpampet as PimPamPetItem[])
+      : CONTENT.pimpampet;
+  const q = pickRandom(pool, used);
   used.add(q.id);
 
   const letters = opts.excludeDifficult !== false ? EASY_ALPHABET : FULL_ALPHABET;
   const buzzer = getBuzzer(room.code);
   buzzer.close();
+  const normalizedTarget =
+    opts.targetScore === undefined ? 10 : opts.targetScore === 0 ? null : opts.targetScore;
 
   const state: PimPamPetState = {
     roundId: 1,
@@ -64,7 +70,7 @@ export function initPimPamPet(
     activeBuzzerName: null,
     lockedOutPlayerIds: [],
     letters,
-    targetScore: opts.targetScore ?? 10,
+    targetScore: normalizedTarget,
     winnerName: null,
     lastScorerName: null
   };
@@ -156,7 +162,11 @@ export function nextPimPamPetRound(room: Room): PimPamPetState | null {
   const state = room.gameState as PimPamPetState | null;
   if (!state) return null;
   const used = getUsed(room.code);
-  const q = pickRandom(CONTENT.pimpampet, used);
+  const pool =
+    (room.customPools.pimpampet as PimPamPetItem[] | undefined)?.length
+      ? (room.customPools.pimpampet as PimPamPetItem[])
+      : CONTENT.pimpampet;
+  const q = pickRandom(pool, used);
   used.add(q.id);
 
   getBuzzer(room.code).close();

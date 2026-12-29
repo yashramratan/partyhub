@@ -3,7 +3,8 @@ import { Trophy, Zap } from "lucide-react";
 import type { Socket } from "socket.io-client";
 import { SpinnerWheel } from "../components/SpinnerWheel";
 import { TactileButton } from "../components/TactileButton";
-import { WavelengthDial } from "../components/WavelengthDial";
+import { PLAYER_MARKER_COLORS, WavelengthDial } from "../components/WavelengthDial";
+import { useKeepAwake } from "../lib/keepAwake";
 import { generateQrDataUrl } from "../lib/qr";
 import { createPartySocket, type RoomSnapshot } from "../lib/socket";
 
@@ -16,6 +17,8 @@ export const TvApp: React.FC = () => {
   const [qrUrl, setQrUrl] = useState("");
   const [error, setError] = useState("");
   const [spinTrigger, setSpinTrigger] = useState<{ token: number; targetLetter: string } | null>(null);
+
+  useKeepAwake(Boolean(room));
 
   useEffect(() => {
     const s = createPartySocket(window.location.origin);
@@ -81,6 +84,7 @@ export const TvApp: React.FC = () => {
   }
 
   const sortedPlayers = [...room.players].sort((a, b) => b.score - a.score);
+  const isFinished = Boolean((room.gameState as { finished?: boolean } | null)?.finished);
 
   return (
     <div className="h-screen w-screen overflow-hidden p-6 flex flex-col gap-5">
@@ -117,7 +121,19 @@ export const TvApp: React.FC = () => {
             </div>
           )}
 
-          {room.activeGame === "pimpampet" && (() => {
+          {isFinished && room.activeGame !== "lobby" && (
+            <div className="text-center space-y-5">
+              <Trophy className="w-24 h-24 mx-auto text-amber-400" />
+              <h2 className="font-display text-5xl font-bold">
+                Winnaar: {sortedPlayers[0]?.name ?? "-"}!
+              </h2>
+              <p className="text-xl" style={{ color: "var(--text-muted)" }}>
+                Bekijk de volledige eindstand rechts op het scorebord.
+              </p>
+            </div>
+          )}
+
+          {!isFinished && room.activeGame === "pimpampet" && (() => {
             const st = room.gameState as {
               question: { text: string; category: string };
               currentLetter: string | null;
@@ -155,7 +171,7 @@ export const TvApp: React.FC = () => {
             );
           })()}
 
-          {room.activeGame === "infiltrant" && (() => {
+          {!isFinished && room.activeGame === "infiltrant" && (() => {
             const st = room.gameState as {
               phase: string;
               category: string;
@@ -165,20 +181,20 @@ export const TvApp: React.FC = () => {
             return (
               <div className="text-center space-y-4">
                 <span className="text-sm font-bold uppercase px-4 py-1 rounded-full bg-rose-500/20 text-rose-400">
-                  De Infiltrant · {st.category}
+                  Imposter · {st.category}
                 </span>
                 <h2 className="font-display text-4xl font-bold">
                   {st.phase === "roles"
                     ? "Bekijk je geheime rol op je telefoon!"
                     : st.phase === "voting"
                     ? "Stemmen maar!"
-                    : `Locatie: ${st.revealedLocation} · Infiltrant: ${st.revealedInfiltrants.map((i) => i.name).join(", ")}`}
+                    : `Locatie: ${st.revealedLocation} · Imposter: ${st.revealedInfiltrants.map((i) => i.name).join(", ")}`}
                 </h2>
               </div>
             );
           })()}
 
-          {room.activeGame === "blufquiz" && (() => {
+          {!isFinished && room.activeGame === "blufquiz" && (() => {
             const st = room.gameState as {
               phase: string;
               prompt: string;
@@ -213,7 +229,7 @@ export const TvApp: React.FC = () => {
             );
           })()}
 
-          {room.activeGame === "mostlikely" && (() => {
+          {!isFinished && room.activeGame === "mostlikely" && (() => {
             const st = room.gameState as {
               phase: string;
               prompt: string;
@@ -246,7 +262,7 @@ export const TvApp: React.FC = () => {
             );
           })()}
 
-          {room.activeGame === "pubquiz" && (() => {
+          {!isFinished && room.activeGame === "pubquiz" && (() => {
             const st = room.gameState as {
               question: { category: string; question: string; options?: string[] };
               activeBuzzerName: string | null;
@@ -255,7 +271,7 @@ export const TvApp: React.FC = () => {
             return (
               <div className="w-full text-center space-y-5">
                 <span className="text-sm font-bold uppercase px-4 py-1 rounded-full bg-blue-500/20 text-blue-400">
-                  {st.question.category}
+                  Pubquiz · {st.question.category}
                 </span>
                 <h2 className="font-display text-3xl font-bold">{st.question.question}</h2>
                 {st.question.options && (
@@ -281,29 +297,76 @@ export const TvApp: React.FC = () => {
             );
           })()}
 
-          {room.activeGame === "wavelength" && (() => {
+          {!isFinished && room.activeGame === "wavelength" && (() => {
             const st = room.gameState as {
+              mode: "group" | "1v1";
+              phase: "clue" | "guess" | "reveal";
+              theme: string;
               leftLabel: string;
               rightLabel: string;
               psychicName: string;
+              activeGuesserIds: string[];
+              activeGuesserNames: string[];
               hint: string | null;
               guessValue: number;
+              lockedPlayerIds: string[];
+              playerGuesses: Array<{ playerId: string; playerName: string; value: number; points?: number }>;
               revealedTarget: number | null;
               pointsAwarded: number | null;
             };
+
+            const markers =
+              st.phase === "reveal" && st.playerGuesses?.length > 0
+                ? st.playerGuesses.map((g, i) => ({
+                    id: g.playerId,
+                    name: g.playerName,
+                    value: g.value,
+                    color: PLAYER_MARKER_COLORS[i % PLAYER_MARKER_COLORS.length],
+                    points: g.points
+                  }))
+                : [];
+
             return (
-              <div className="w-full text-center space-y-4">
-                <span className="text-sm font-bold text-teal-400">Hint-gever: {st.psychicName}</span>
-                {st.hint && <h2 className="font-display text-4xl font-bold">"{st.hint}"</h2>}
+              <div className="w-full text-center space-y-3">
+                <div className="flex items-center justify-center gap-3 text-sm font-bold text-teal-400">
+                  <span>{st.mode === "1v1" ? "1v1 Duel" : "Groepsmodus"}</span>
+                  <span>·</span>
+                  <span>Hintgever: {st.psychicName}</span>
+                  {st.mode === "1v1" && st.activeGuesserNames?.length > 0 && (
+                    <>
+                      <span>·</span>
+                      <span className="text-amber-400">{st.activeGuesserNames.join(" vs ")}</span>
+                    </>
+                  )}
+                </div>
+
+                {st.phase === "clue" && (
+                  <p className="font-display text-2xl font-bold">Wacht op hint van {st.psychicName}...</p>
+                )}
+                {st.hint && (
+                  <h2 className="font-display text-4xl font-bold">&quot;{st.hint}&quot;</h2>
+                )}
+                {st.phase === "guess" && (
+                  <p className="text-sm font-bold" style={{ color: "var(--text-muted)" }}>
+                    Vastgezet: {st.lockedPlayerIds?.length ?? 0} / {Math.max(1, st.activeGuesserIds?.length ?? 1)}
+                  </p>
+                )}
+
                 <WavelengthDial
+                  theme={st.theme}
                   leftLabel={st.leftLabel}
                   rightLabel={st.rightLabel}
                   guessValue={st.guessValue}
-                  revealedTarget={st.revealedTarget}
-                  size={400}
+                  revealedTarget={st.phase === "reveal" ? st.revealedTarget : null}
+                  markers={markers}
+                  showGuessNeedle={st.phase !== "clue"}
+                  size={390}
                 />
+
                 {st.pointsAwarded !== null && (
-                  <p className="font-display text-2xl font-bold text-emerald-400">+{st.pointsAwarded} punten!</p>
+                  <p className="font-display text-2xl font-bold text-emerald-400">
+                    Beste score: +{st.pointsAwarded} punten!
+                  </p>
                 )}
               </div>
             );

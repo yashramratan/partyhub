@@ -21,8 +21,8 @@ export interface GameMeta {
 export const GAMES_META: GameMeta[] = [
   {
     id: "woordrush",
-    title: "WoordRush",
-    subtitle: "30 Seconds in teams! 5 begrippen per kaart, razendsnel raden.",
+    title: "30 Seconds",
+    subtitle: "In teams racen tegen de klok! 5 begrippen per kaart, razendsnel raden.",
     accent: "#00d4ff",
     badge: "Offline · 1 telefoon",
     isOnline: false
@@ -38,19 +38,20 @@ export const GAMES_META: GameMeta[] = [
   },
   {
     id: "headsup",
-    title: "Voorhoofd-Raadspel",
-    subtitle: "Houd de telefoon op je voorhoofd en kantel voor Goed of Pas!",
+    title: "Guess Who",
+    subtitle: "Houd de telefoon horizontaal op je voorhoofd en kantel of swipe!",
     accent: "#00e676",
     badge: "Offline · 1 telefoon",
     isOnline: false
   },
   {
     id: "infiltrant",
-    title: "De Infiltrant",
-    subtitle: "Spyfall & Undercover: ontmasker wie de geheime locatie niet kent.",
+    title: "Imposter",
+    subtitle: "Spyfall & Undercover: ontmasker de Imposter — online of op 1 telefoon.",
     accent: "#ff3d6e",
-    badge: "Online · Eigen telefoon + TV",
-    isOnline: true
+    badge: "Hybride · Lokaal + Online",
+    isOnline: true,
+    isHybrid: true
   },
   {
     id: "blufquiz",
@@ -63,14 +64,15 @@ export const GAMES_META: GameMeta[] = [
   {
     id: "mostlikely",
     title: "Wie zou het eerst...",
-    subtitle: "Stem anoniem op je vrienden en bekijk het live staafdiagram op TV.",
+    subtitle: "Stem anoniem via /play + TV óf speel de hilarische Offline Tijdbom!",
     accent: "#ec4899",
-    badge: "Online · Eigen telefoon + TV",
-    isOnline: true
+    badge: "Hybride · Lokaal + Online",
+    isOnline: true,
+    isHybrid: true
   },
   {
     id: "pubquiz",
-    title: "Buzzer Pubquiz",
+    title: "Pubquiz",
     subtitle: "Meerkeuze of open vragen met live buzzer-lock en tussenstand.",
     accent: "#3b82f6",
     badge: "Online · Eigen telefoon + TV",
@@ -78,10 +80,11 @@ export const GAMES_META: GameMeta[] = [
   },
   {
     id: "wavelength",
-    title: "Op Eén Lijn",
-    subtitle: "Geef één hint tussen twee uitersten en zet de wijzer op de schaal.",
+    title: "Wavelength",
+    subtitle: "Thema's, Groepsmodus, 1v1-duels én Offline Pass & Play op één schaal.",
     accent: "#14b8a6",
-    badge: "Online · Eigen telefoon + TV",
-    isOnline: true
+    badge: "Hybride · Lokaal + Online",
+    isOnline: true,
+    isHybrid: true
   }
 ];

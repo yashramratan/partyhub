@@ -42,11 +42,14 @@ import {
   type PubQuizMode
 } from "./engines/pubquizEngine.js";
 import {
+  forceAdvanceWavelength,
   getWavelengthTarget,
   initWavelength,
   revealWavelength,
   submitWavelengthHint,
-  updateWavelengthGuess
+  submitWavelengthPlayerGuess,
+  updateWavelengthGuess,
+  type WavelengthMode
 } from "./engines/wavelengthEngine.js";
 import { RoomManager } from "./roomManager.js";
 import type { OnlineGameId, Room } from "./types.js";
@@ -270,6 +273,21 @@ io.on("connection", (socket) => {
       const game = payload.game;
       const opts = payload.options ?? {};
 
+      if (Array.isArray(opts.customPool) && opts.customPool.length > 0) {
+        room.customPools[game] = opts.customPool.slice(0, 500);
+      } else {
+        delete room.customPools[game];
+      }
+
+      const maxRounds =
+        typeof opts.maxRounds === "number"
+          ? opts.maxRounds === 0
+            ? null
+            : opts.maxRounds
+          : opts.maxRounds === null
+          ? null
+          : undefined;
+
       switch (game) {
         case "lobby":
           rooms.switchGame(room, "lobby", null);
@@ -286,28 +304,36 @@ io.on("connection", (socket) => {
           initInfiltrant(room, {
             variant: opts.variant as InfiltrantVariant | undefined,
             infiltrantCount: opts.infiltrantCount as number | undefined,
-            discussionSeconds: opts.discussionSeconds as number | undefined
+            discussionSeconds: opts.discussionSeconds as number | undefined,
+            maxRounds,
+            resetRound: true
           });
           break;
         case "blufquiz":
           rooms.switchGame(room, "blufquiz");
-          initBlufQuiz(room, true);
+          initBlufQuiz(room, true, maxRounds);
           break;
         case "mostlikely":
           rooms.switchGame(room, "mostlikely");
-          initMostLikely(room, true);
+          initMostLikely(room, true, maxRounds);
           break;
         case "pubquiz":
           rooms.switchGame(room, "pubquiz");
           initPubQuiz(room, {
             mode: opts.mode as PubQuizMode | undefined,
             categoryFilter: opts.categoryFilter as string | undefined,
+            maxRounds,
             resetRound: true
           });
           break;
         case "wavelength":
           rooms.switchGame(room, "wavelength");
-          initWavelength(room, true);
+          initWavelength(room, {
+            mode: opts.mode as WavelengthMode | undefined,
+            themes: Array.isArray(opts.themes) ? (opts.themes as string[]) : undefined,
+            maxRounds,
+            resetRound: true
+          });
           break;
       }
 
@@ -500,18 +526,53 @@ io.on("connection", (socket) => {
     if (updateWavelengthGuess(room, payload.value)) broadcastRoom(room);
   });
 
+  socket.on("wl_lock_guess", (payload: { code?: string; playerId?: string; value?: number }) => {
+    const room = rooms.getRoom(payload?.code ?? "");
+    if (!room || !payload?.playerId || typeof payload.value !== "number") return;
+    if (submitWavelengthPlayerGuess(room, payload.playerId, payload.value, true)) {
+      broadcastRoom(room);
+    }
+  });
+
   socket.on("wl_reveal", (payload: { code?: string }) => {
     const room = rooms.getRoom(payload?.code ?? "");
     if (!room || room.hostSocketId !== socket.id) return;
     if (revealWavelength(room)) broadcastRoom(room);
   });
 
-  socket.on("wl_next", (payload: { code?: string }) => {
+  socket.on(
+    "wl_next",
+    (payload: { code?: string; mode?: WavelengthMode; themes?: string[] }) => {
+      const room = rooms.getRoom(payload?.code ?? "");
+      if (!room || room.hostSocketId !== socket.id) return;
+      initWavelength(room, {
+        mode: payload.mode,
+        themes: payload.themes,
+        resetRound: false
+      });
+      broadcastRoom(room);
+      sendPrivateSecrets(room);
+    }
+  );
+
+  socket.on("wl_force_next", (payload: { code?: string }) => {
     const room = rooms.getRoom(payload?.code ?? "");
     if (!room || room.hostSocketId !== socket.id) return;
-    initWavelength(room, false);
+    if (forceAdvanceWavelength(room)) {
+      broadcastRoom(room);
+      sendPrivateSecrets(room);
+    }
+  });
+
+  socket.on("end_game", (payload: { code?: string; returnToLobby?: boolean }) => {
+    const room = rooms.getRoom(payload?.code ?? "");
+    if (!room || room.hostSocketId !== socket.id) return;
+    if (payload.returnToLobby) {
+      rooms.switchGame(room, "lobby", null);
+    } else if (room.gameState && typeof room.gameState === "object") {
+      (room.gameState as { finished?: boolean }).finished = true;
+    }
     broadcastRoom(room);
-    sendPrivateSecrets(room);
   });
 
   socket.on("reset_scores", (payload: { code?: string }) => {

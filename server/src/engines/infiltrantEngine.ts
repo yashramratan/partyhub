@@ -1,4 +1,4 @@
-import { CONTENT, pickRandom } from "../contentLoader.js";
+import { CONTENT, pickRandom, type InfiltrantItem } from "../contentLoader.js";
 import type { Room } from "../types.js";
 
 export type InfiltrantVariant = "spyfall" | "undercover";
@@ -6,6 +6,8 @@ export type InfiltrantPhase = "roles" | "voting" | "reveal";
 
 export interface InfiltrantPublicState {
   roundId: number;
+  maxRounds: number | null;
+  finished: boolean;
   variant: InfiltrantVariant;
   phase: InfiltrantPhase;
   category: string;
@@ -31,11 +33,35 @@ const usedIds = new Map<string, Set<string>>();
 
 export function initInfiltrant(
   room: Room,
-  opts: { variant?: InfiltrantVariant; infiltrantCount?: number; discussionSeconds?: number } = {}
+  opts: {
+    variant?: InfiltrantVariant;
+    infiltrantCount?: number;
+    discussionSeconds?: number;
+    maxRounds?: number | null;
+    resetRound?: boolean;
+  } = {}
 ): InfiltrantPublicState {
+  const prev = room.gameState as InfiltrantPublicState | null;
+  const maxRounds =
+    opts.maxRounds !== undefined
+      ? opts.maxRounds === 0
+        ? null
+        : opts.maxRounds
+      : prev?.maxRounds ?? null;
+
+  if (!opts.resetRound && prev && maxRounds && prev.roundId >= maxRounds) {
+    prev.finished = true;
+    return prev;
+  }
+
   const used = usedIds.get(room.code) ?? new Set<string>();
+  if (opts.resetRound) used.clear();
   usedIds.set(room.code, used);
-  const item = pickRandom(CONTENT.infiltrant, used);
+  const pool =
+    (room.customPools.infiltrant as InfiltrantItem[] | undefined)?.length
+      ? (room.customPools.infiltrant as InfiltrantItem[])
+      : CONTENT.infiltrant;
+  const item = pickRandom(pool, used);
   used.add(item.id);
 
   const playerIds = Array.from(room.players.keys());
@@ -50,13 +76,14 @@ export function initInfiltrant(
     votes: new Map()
   });
 
-  const prev = room.gameState as InfiltrantPublicState | null;
   const state: InfiltrantPublicState = {
-    roundId: (prev?.roundId ?? 0) + 1,
-    variant: opts.variant ?? "spyfall",
+    roundId: opts.resetRound ? 1 : (prev?.roundId ?? 0) + 1,
+    maxRounds,
+    finished: false,
+    variant: opts.variant ?? prev?.variant ?? "spyfall",
     phase: "roles",
     category: item.category,
-    discussionSeconds: opts.discussionSeconds ?? 240,
+    discussionSeconds: opts.discussionSeconds !== undefined ? opts.discussionSeconds : (prev?.discussionSeconds ?? 240),
     infiltrantCount: infiltrantIds.size,
     votedPlayerIds: [],
     voteResults: [],

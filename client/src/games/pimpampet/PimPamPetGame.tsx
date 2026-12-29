@@ -1,25 +1,23 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Flame, Heart, Play, RotateCcw, SkipForward, Timer, Trophy, WifiOff, Zap } from "lucide-react";
+import { BookOpen, Flame, Heart, Play, RotateCcw, SkipForward, Square, Timer, Trophy, WifiOff, Zap } from "lucide-react";
 import type { Socket } from "socket.io-client";
-import pimpampetData from "../../content/pimpampet.json";
-import { CustomContentAccordion } from "../../components/CustomContentAccordion";
+import { HostLiveControls } from "../../components/HostLiveControls";
 import { OnlineLobbyPanel } from "../../components/OnlineLobbyPanel";
 import { PlayerChips } from "../../components/PlayerChips";
 import { SegmentedControl } from "../../components/SegmentedControl";
 import { SpinnerWheel } from "../../components/SpinnerWheel";
 import { TactileButton } from "../../components/TactileButton";
 import { sfx } from "../../lib/audio";
+import {
+  getEffectivePool,
+  loadContentStore,
+  type PimPamPetContentItem
+} from "../../lib/contentStore";
 import { haptics } from "../../lib/haptics";
 import type { RoomSnapshot } from "../../lib/socket";
-import { loadCustomItems, loadHighscores, saveCustomItems, updateSoloHighscore } from "../../lib/storage";
+import { loadHighscores, updateSoloHighscore } from "../../lib/storage";
 
 type SubMode = "classic" | "bomb" | "elimination" | "solo" | "online";
-
-interface QuestionItem {
-  id: string;
-  text: string;
-  category: string;
-}
 
 interface LocalPlayer {
   name: string;
@@ -42,6 +40,8 @@ export const PimPamPetGame: React.FC<{
   hostName: string;
   onHostNameChange: (name: string) => void;
   onToggleHostPlaying: (playing: boolean, name?: string) => void;
+  contentVersion?: number;
+  onOpenLists: () => void;
   setStickyBottom: (node: React.ReactNode) => void;
 }> = ({
   socket,
@@ -54,29 +54,36 @@ export const PimPamPetGame: React.FC<{
   hostName,
   onHostNameChange,
   onToggleHostPlaying,
+  contentVersion = 0,
+  onOpenLists,
   setStickyBottom
 }) => {
   const [subMode, setSubMode] = useState<SubMode>("classic");
   const [phase, setPhase] = useState<"setup" | "play" | "end">("setup");
   const [excludeDifficult, setExcludeDifficult] = useState(true);
   const [playerNames, setPlayerNames] = useState<string[]>(["Sanne", "Bram", "Lisa"]);
-  const [targetScore, setTargetScore] = useState<number>(10);
+  const [targetScore, setTargetScore] = useState<number>(10); // 0 = ∞
+  const [classicTimerSec, setClassicTimerSec] = useState<number>(0); // 0 = ∞
   const [startingLives, setStartingLives] = useState<number>(3);
-  const [turnSec, setTurnSec] = useState<number>(7);
-  const [soloSec, setSoloSec] = useState<60 | 90>(60);
+  const [turnSec, setTurnSec] = useState<number>(7); // 0 = ∞
+  const [soloSec, setSoloSec] = useState<0 | 60 | 90>(60); // 0 = ∞
 
-  const [customQs, setCustomQs] = useState<string[]>(() => loadCustomItems<string>("pimpampet"));
-  const allQuestions = useMemo<QuestionItem[]>(() => {
-    const customMapped = customQs.map((text, idx) => ({ id: `c_${idx}`, text, category: "Eigen vraag" }));
-    return [...pimpampetData, ...customMapped];
-  }, [customQs]);
+  const [store, setStore] = useState(() => loadContentStore());
+  useEffect(() => {
+    setStore(loadContentStore());
+  }, [contentVersion]);
+
+  const allQuestions = useMemo<PimPamPetContentItem[]>(
+    () => getEffectivePool<PimPamPetContentItem>("pimpampet", store),
+    [store]
+  );
 
   const letters = excludeDifficult ? EASY_ALPHABET : FULL_ALPHABET;
 
   // Local game state
   const [players, setPlayers] = useState<LocalPlayer[]>([]);
   const [activeIdx, setActiveIdx] = useState(0);
-  const [question, setQuestion] = useState<QuestionItem>(pimpampetData[0]);
+  const [question, setQuestion] = useState<PimPamPetContentItem>(allQuestions[0]);
   const [currentLetter, setCurrentLetter] = useState<string | null>(null);
   const [spinTrigger, setSpinTrigger] = useState<{ token: number; targetLetter: string } | null>(null);
   const [timerVal, setTimerVal] = useState(0);
@@ -88,7 +95,7 @@ export const PimPamPetGame: React.FC<{
   const bombDurationRef = useRef<number>(30000);
   const bombElapsedRef = useRef<number>(0);
 
-  const drawQuestion = (): QuestionItem => {
+  const drawQuestion = (): PimPamPetContentItem => {
     let pool = allQuestions.filter((q) => !usedIdsRef.current.has(q.id));
     if (pool.length === 0) {
       usedIdsRef.current.clear();
@@ -122,11 +129,12 @@ export const PimPamPetGame: React.FC<{
     setSoloScore(0);
     setIsNewRecord(false);
 
-    if (subMode === "bomb") {
+    if (subMode === "classic") {
+      setTimerVal(classicTimerSec);
+    } else if (subMode === "bomb") {
       bombDurationRef.current = 20000 + Math.floor(Math.random() * 40000);
       bombElapsedRef.current = 0;
-      const l = letters[Math.floor(Math.random() * letters.length)];
-      setCurrentLetter(l);
+      setCurrentLetter(letters[Math.floor(Math.random() * letters.length)]);
     } else if (subMode === "elimination") {
       setTimerVal(turnSec);
       setCurrentLetter(letters[Math.floor(Math.random() * letters.length)]);
@@ -138,14 +146,12 @@ export const PimPamPetGame: React.FC<{
     setPhase("play");
   };
 
-  // Start Online Party mode via Socket.IO
   useEffect(() => {
     if (subMode === "online" && serverOnline && !room) {
       onCreateOrEnsureRoom();
     }
   }, [subMode, serverOnline, room, onCreateOrEnsureRoom]);
 
-  // Listen for spin events from server when in online mode
   useEffect(() => {
     if (!socket) return;
     const onSpin = (data: { targetLetter: string }) => {
@@ -156,6 +162,23 @@ export const PimPamPetGame: React.FC<{
       socket.off("ppp_spin_started", onSpin);
     };
   }, [socket]);
+
+  // Classic optional round timer (only ticks once a letter is spun)
+  useEffect(() => {
+    if (phase !== "play" || subMode !== "classic" || classicTimerSec === 0 || !currentLetter) return;
+    setTimerVal(classicTimerSec);
+    const id = setInterval(() => {
+      setTimerVal((t) => {
+        if (t <= 1) {
+          clearInterval(id);
+          sfx.wrong();
+          return 0;
+        }
+        return t - 1;
+      });
+    }, 1000);
+    return () => clearInterval(id);
+  }, [phase, subMode, classicTimerSec, currentLetter]);
 
   // Bomb loop
   useEffect(() => {
@@ -196,22 +219,23 @@ export const PimPamPetGame: React.FC<{
     return () => clearInterval(interval);
   }, [phase, subMode, bombExploded, activeIdx]);
 
-  // Elimination & Solo second timer
+  // Elimination & Solo second timer (skipped when timer is 0 / ∞)
   useEffect(() => {
     if (phase !== "play") return;
+    if (subMode === "elimination" && turnSec === 0) return;
+    if (subMode === "solo" && soloSec === 0) return;
     if (subMode !== "elimination" && subMode !== "solo") return;
     const id = setInterval(() => {
       setTimerVal((prev) => {
         if (prev <= 1) {
           if (subMode === "solo") {
             clearInterval(id);
-            const record = updateSoloHighscore(soloSec, soloScore);
+            const record = soloSec === 60 || soloSec === 90 ? updateSoloHighscore(soloSec, soloScore) : false;
             setIsNewRecord(record);
             sfx.victory();
             setPhase("end");
             return 0;
           } else {
-            // Elimination timeout -> lose 1 life
             sfx.wrong();
             haptics.error();
             handleEliminationWrong();
@@ -223,7 +247,7 @@ export const PimPamPetGame: React.FC<{
     }, 1000);
     return () => clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, subMode, soloScore, activeIdx]);
+  }, [phase, subMode, soloScore, activeIdx, turnSec, soloSec]);
 
   const nextAliveIdx = (list: LocalPlayer[], curr: number): number => {
     for (let o = 1; o <= list.length; o++) {
@@ -271,7 +295,11 @@ export const PimPamPetGame: React.FC<{
             socket.emit("select_game", {
               code: room.code,
               game: "pimpampet",
-              options: { excludeDifficult, targetScore }
+              options: {
+                excludeDifficult,
+                targetScore: targetScore === 0 ? null : targetScore,
+                customPool: allQuestions
+              }
             });
             setPhase("play");
           }}
@@ -293,7 +321,7 @@ export const PimPamPetGame: React.FC<{
     }
     return () => setStickyBottom(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, subMode, serverOnline, room, playerNames, targetScore, startingLives, turnSec, soloSec, excludeDifficult]);
+  }, [phase, subMode, serverOnline, room, playerNames, targetScore, classicTimerSec, startingLives, turnSec, soloSec, excludeDifficult, allQuestions]);
 
   // --- SETUP ---
   if (phase === "setup") {
@@ -353,7 +381,25 @@ export const PimPamPetGame: React.FC<{
                 options={[
                   { value: 5, label: "5 pt" },
                   { value: 10, label: "10 pt" },
-                  { value: 15, label: "15 pt" }
+                  { value: 15, label: "15 pt" },
+                  { value: 0, label: "∞" }
+                ]}
+              />
+            </div>
+          )}
+
+          {subMode === "classic" && (
+            <div>
+              <p className="text-xs font-bold mb-2" style={{ color: "var(--text-muted)" }}>Ronde-timer</p>
+              <SegmentedControl
+                accent="#ffaa00"
+                value={classicTimerSec}
+                onChange={setClassicTimerSec}
+                options={[
+                  { value: 0, label: "∞" },
+                  { value: 10, label: "10s" },
+                  { value: 15, label: "15s" },
+                  { value: 30, label: "30s" }
                 ]}
               />
             </div>
@@ -384,7 +430,8 @@ export const PimPamPetGame: React.FC<{
                 onChange={setTurnSec}
                 options={[
                   { value: 7, label: "7 sec" },
-                  { value: 10, label: "10 sec" }
+                  { value: 10, label: "10 sec" },
+                  { value: 0, label: "∞" }
                 ]}
               />
             </div>
@@ -399,12 +446,15 @@ export const PimPamPetGame: React.FC<{
                 onChange={setSoloSec}
                 options={[
                   { value: 60, label: "60 sec" },
-                  { value: 90, label: "90 sec" }
+                  { value: 90, label: "90 sec" },
+                  { value: 0, label: "∞" }
                 ]}
               />
-              <p className="text-xs font-bold text-amber-400">
-                Highscore ({soloSec}s): {soloSec === 90 ? hs.solo90 : hs.solo60} punten
-              </p>
+              {soloSec > 0 && (
+                <p className="text-xs font-bold text-amber-400">
+                  Highscore ({soloSec}s): {soloSec === 90 ? hs.solo90 : hs.solo60} punten
+                </p>
+              )}
             </div>
           )}
 
@@ -420,26 +470,15 @@ export const PimPamPetGame: React.FC<{
               ]}
             />
           </div>
-        </div>
 
-        {subMode !== "online" && (
-          <CustomContentAccordion
-            title="Eigen Pim Pam Pet vragen"
-            placeholder="Bijv. Iets wat in een garage staat"
-            items={customQs}
-            accent="#ffaa00"
-            onAdd={(q) => {
-              const next = [...customQs, q];
-              setCustomQs(next);
-              saveCustomItems("pimpampet", next);
-            }}
-            onRemove={(idx) => {
-              const next = customQs.filter((_, i) => i !== idx);
-              setCustomQs(next);
-              saveCustomItems("pimpampet", next);
-            }}
-          />
-        )}
+          <button
+            type="button"
+            onClick={onOpenLists}
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-400 cursor-pointer"
+          >
+            <BookOpen className="w-3.5 h-3.5" /> Lijsten & Vragen beheren ({allQuestions.length} actief)
+          </button>
+        </div>
       </div>
     );
   }
@@ -448,7 +487,7 @@ export const PimPamPetGame: React.FC<{
   if (subMode === "online" && room) {
     const pState = room.gameState as {
       roundId: number;
-      question: QuestionItem;
+      question: PimPamPetContentItem;
       currentLetter: string | null;
       isSpinning: boolean;
       buzzersOpen: boolean;
@@ -550,6 +589,17 @@ export const PimPamPetGame: React.FC<{
         <TactileButton variant="neutral" className="w-full" onClick={() => socket?.emit("ppp_skip", { code: room.code })}>
           <SkipForward className="w-4 h-4" /> Niemand / Volgende ronde
         </TactileButton>
+
+        <HostLiveControls
+          room={room}
+          accent="#ffaa00"
+          onForceNext={() => socket?.emit("ppp_skip", { code: room.code })}
+          onStopGame={() => {
+            socket?.emit("select_game", { code: room.code, game: "lobby" });
+            setPhase("setup");
+          }}
+          onKickPlayer={onKickPlayer}
+        />
       </div>
     );
   }
@@ -597,9 +647,16 @@ export const PimPamPetGame: React.FC<{
   return (
     <div className={`space-y-4 ${bombExploded ? "rounded-3xl p-2 bg-rose-500/20" : ""}`}>
       <div className="arcade-card p-4 text-center space-y-1">
-        <span className="text-[11px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-400">
-          {question.category}
-        </span>
+        <div className="flex items-center justify-between">
+          <span className="text-[11px] font-extrabold uppercase px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-400">
+            {question.category}
+          </span>
+          {subMode === "classic" && classicTimerSec > 0 && currentLetter && (
+            <span className={`font-display text-sm font-bold ${timerVal <= 3 ? "text-rose-400" : "text-amber-400"}`}>
+              {timerVal}s
+            </span>
+          )}
+        </div>
         <h2 className="font-display text-xl font-bold">{question.text}</h2>
       </div>
 
@@ -671,7 +728,9 @@ export const PimPamPetGame: React.FC<{
                   ))}
                 </div>
               </div>
-              <span className="font-display text-2xl font-bold text-amber-400">{timerVal}s</span>
+              <span className="font-display text-2xl font-bold text-amber-400">
+                {turnSec > 0 ? `${timerVal}s` : "∞"}
+              </span>
             </div>
           )}
 
@@ -679,7 +738,7 @@ export const PimPamPetGame: React.FC<{
             <div className="flex justify-between arcade-card px-4 py-3">
               <span className="font-display text-lg font-bold text-cyan-400">Score: {soloScore}</span>
               <span className="font-display text-xl font-bold text-amber-400 inline-flex items-center gap-1">
-                <Timer className="w-5 h-5" /> {timerVal}s
+                <Timer className="w-5 h-5" /> {soloSec > 0 ? `${timerVal}s` : "∞"}
               </span>
             </div>
           )}
@@ -705,7 +764,7 @@ export const PimPamPetGame: React.FC<{
                       haptics.success();
                       const next = players.map((pl, i) => (i === idx ? { ...pl, score: pl.score + 1 } : pl));
                       setPlayers(next);
-                      if (next[idx].score >= targetScore) {
+                      if (targetScore > 0 && next[idx].score >= targetScore) {
                         sfx.victory();
                         setPhase("end");
                       } else {
@@ -728,6 +787,15 @@ export const PimPamPetGame: React.FC<{
               >
                 <SkipForward className="w-4 h-4" /> Niemand / Volgende ronde
               </TactileButton>
+              {targetScore === 0 && (
+                <button
+                  type="button"
+                  onClick={() => setPhase("end")}
+                  className="w-full py-2 text-xs font-bold text-rose-400 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Square className="w-3.5 h-3.5" /> Stop spel & bekijk eindstand
+                </button>
+              )}
             </div>
           )}
 
@@ -751,29 +819,36 @@ export const PimPamPetGame: React.FC<{
           )}
 
           {subMode === "solo" && (
-            <div className="grid grid-cols-2 gap-2.5">
-              <TactileButton
-                variant="emerald"
-                onClick={() => {
-                  sfx.guessed();
-                  setSoloScore((s) => s + 1);
-                  setQuestion(drawQuestion());
-                  setCurrentLetter(letters[Math.floor(Math.random() * letters.length)]);
-                }}
-              >
-                Goed (+1)
-              </TactileButton>
-              <TactileButton
-                variant="coral"
-                onClick={() => {
-                  sfx.wrong();
-                  setTimerVal((t) => Math.max(0, t - 3));
-                  setQuestion(drawQuestion());
-                  setCurrentLetter(letters[Math.floor(Math.random() * letters.length)]);
-                }}
-              >
-                Pas (-3s)
-              </TactileButton>
+            <div className="space-y-2.5">
+              <div className="grid grid-cols-2 gap-2.5">
+                <TactileButton
+                  variant="emerald"
+                  onClick={() => {
+                    sfx.guessed();
+                    setSoloScore((s) => s + 1);
+                    setQuestion(drawQuestion());
+                    setCurrentLetter(letters[Math.floor(Math.random() * letters.length)]);
+                  }}
+                >
+                  Goed (+1)
+                </TactileButton>
+                <TactileButton
+                  variant="coral"
+                  onClick={() => {
+                    sfx.wrong();
+                    if (soloSec > 0) setTimerVal((t) => Math.max(0, t - 3));
+                    setQuestion(drawQuestion());
+                    setCurrentLetter(letters[Math.floor(Math.random() * letters.length)]);
+                  }}
+                >
+                  {soloSec > 0 ? "Pas (-3s)" : "Pas"}
+                </TactileButton>
+              </div>
+              {soloSec === 0 && (
+                <TactileButton variant="neutral" className="w-full" onClick={() => setPhase("end")}>
+                  <Square className="w-4 h-4" /> Stop & bekijk score
+                </TactileButton>
+              )}
             </div>
           )}
         </>

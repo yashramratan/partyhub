@@ -7,6 +7,8 @@ export type PubQuizPhase = "question" | "reveal";
 
 export interface PubQuizState {
   roundId: number;
+  maxRounds: number | null;
+  finished: boolean;
   mode: PubQuizMode;
   phase: PubQuizPhase;
   categoryFilter: string;
@@ -40,22 +42,39 @@ function getBuzzer(code: string): BuzzerEngine {
 
 export function initPubQuiz(
   room: Room,
-  opts: { mode?: PubQuizMode; categoryFilter?: string; resetRound?: boolean } = {}
+  opts: { mode?: PubQuizMode; categoryFilter?: string; maxRounds?: number | null; resetRound?: boolean } = {}
 ): PubQuizState {
+  const prev = room.gameState as PubQuizState | null;
+  const maxRounds =
+    opts.maxRounds !== undefined
+      ? opts.maxRounds === 0
+        ? null
+        : opts.maxRounds
+      : prev?.maxRounds ?? null;
+
+  if (!opts.resetRound && prev && maxRounds && prev.roundId >= maxRounds) {
+    prev.finished = true;
+    getBuzzer(room.code).close();
+    return prev;
+  }
+
   const used = usedIds.get(room.code) ?? new Set<string>();
   if (opts.resetRound) used.clear();
   usedIds.set(room.code, used);
 
-  const prev = room.gameState as PubQuizState | null;
   const mode = opts.mode ?? prev?.mode ?? "buzzer";
   const categoryFilter = opts.categoryFilter ?? prev?.categoryFilter ?? "Alle";
 
+  const basePool =
+    (room.customPools.pubquiz as PubQuizItem[] | undefined)?.length
+      ? (room.customPools.pubquiz as PubQuizItem[])
+      : CONTENT.pubquiz;
   const pool: PubQuizItem[] =
     categoryFilter === "Alle"
-      ? CONTENT.pubquiz
-      : CONTENT.pubquiz.filter((q) => q.category === categoryFilter);
+      ? basePool
+      : basePool.filter((q) => q.category === categoryFilter);
 
-  const item = pickRandom(pool.length > 0 ? pool : CONTENT.pubquiz, used);
+  const item = pickRandom(pool.length > 0 ? pool : basePool, used);
   used.add(item.id);
 
   const roundId = opts.resetRound ? 1 : (prev?.roundId ?? 0) + 1;
@@ -71,6 +90,8 @@ export function initPubQuiz(
 
   const state: PubQuizState = {
     roundId,
+    maxRounds,
+    finished: false,
     mode,
     phase: "question",
     categoryFilter,

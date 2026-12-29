@@ -5,7 +5,14 @@ import { getInfiltrantSecretForPlayer, initInfiltrant, startInfiltrantVoting, su
 import { initMostLikely, submitMostLikelyVote } from "./engines/mostLikelyEngine.js";
 import { completePimPamPetSpin, handlePimPamPetBuzz, initPimPamPet, startPimPamPetSpin } from "./engines/pimPamPetOnline.js";
 import { initPubQuiz, submitPubQuizMcAnswer } from "./engines/pubquizEngine.js";
-import { getWavelengthTarget, initWavelength } from "./engines/wavelengthEngine.js";
+import {
+  forceAdvanceWavelength,
+  getWavelengthTarget,
+  initWavelength,
+  revealWavelength,
+  submitWavelengthHint,
+  submitWavelengthPlayerGuess
+} from "./engines/wavelengthEngine.js";
 import { RoomManager } from "./roomManager.js";
 
 test("host can join, rename, and leave room.players without duplicating", () => {
@@ -46,7 +53,7 @@ test("host player participates in all 6 online game engines", () => {
   const hostId = hostRes.player.id;
   const p2Id = p2Res.player.id;
 
-  // 1. De Infiltrant
+  // 1. Imposter
   initInfiltrant(room);
   const infSecret = getInfiltrantSecretForPlayer(room, hostId);
   assert.ok(infSecret !== null);
@@ -85,8 +92,51 @@ test("host player participates in all 6 online game engines", () => {
   assert.equal(pppBuzz.state?.activeBuzzerPlayerId, hostId);
 
   // 6. Wavelength
-  const wlState = initWavelength(room, true);
+  const wlState = initWavelength(room, { mode: "group", resetRound: true });
   assert.equal(wlState.psychicPlayerId, hostId);
   const wlTarget = getWavelengthTarget(room, hostId);
   assert.equal(typeof wlTarget, "number");
+});
+
+test("wavelength supports custom themes, group multi-guess, 1v1 mode, and force advance", () => {
+  const manager = new RoomManager();
+  const room = manager.createRoom("host-sock");
+  const p1 = manager.addOrReconnectPlayer(room, "A", "s1");
+  const p2 = manager.addOrReconnectPlayer(room, "B", "s2");
+  const p3 = manager.addOrReconnectPlayer(room, "C", "s3");
+  const p4 = manager.addOrReconnectPlayer(room, "D", "s4");
+  assert.ok(p1.ok && p2.ok && p3.ok && p4.ok);
+  if (!p1.ok || !p2.ok || !p3.ok || !p4.ok) return;
+
+  room.customPools.wavelength = [
+    { id: "cw1", theme: "Eigen Thema", left: "Koud", right: "Heet" }
+  ];
+
+  const stGroup = initWavelength(room, {
+    mode: "group",
+    themes: ["Eigen Thema"],
+    maxRounds: 2,
+    resetRound: true
+  });
+  assert.equal(stGroup.theme, "Eigen Thema");
+  assert.equal(stGroup.activeGuesserIds.length, 3);
+
+  const target = getWavelengthTarget(room, p1.player.id)!;
+  submitWavelengthHint(room, p1.player.id, "Hint");
+  submitWavelengthPlayerGuess(room, p2.player.id, target, true);
+  submitWavelengthPlayerGuess(room, p3.player.id, Math.max(0, target - 8), true);
+  const revealed = revealWavelength(room)!;
+  assert.equal(revealed.playerGuesses.length, 2);
+  assert.equal(revealed.pointsAwarded, 4);
+  assert.equal(p2.player.score, 4);
+  assert.equal(p3.player.score, 3);
+
+  // 1v1 mode picks at most 2 guessers and honors maxRounds
+  const st1v1 = initWavelength(room, { mode: "1v1", resetRound: false });
+  assert.equal(st1v1.roundId, 2);
+  assert.equal(st1v1.activeGuesserIds.length, 2);
+
+  // Force advance past round 2 marks finished = true
+  const afterForce = forceAdvanceWavelength(room)!;
+  assert.equal(afterForce.finished, true);
 });

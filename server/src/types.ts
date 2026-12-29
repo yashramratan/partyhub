@@ -23,6 +23,7 @@ export interface Room {
   players: Map<string, RoomPlayer>;
   activeGame: OnlineGameId;
   gameState: unknown;
+  customPools: Partial<Record<OnlineGameId, unknown[]>>;
   createdAt: number;
   lastActivityAt: number;
 }

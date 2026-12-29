@@ -53,6 +53,7 @@ export interface PubQuizItem {
 
 export interface WavelengthItem {
   id: string;
+  theme: string;
   left: string;
   right: string;
 }

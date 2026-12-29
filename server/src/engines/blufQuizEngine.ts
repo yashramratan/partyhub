@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { CONTENT, pickRandom } from "../contentLoader.js";
+import { CONTENT, pickRandom, type BlufQuizItem } from "../contentLoader.js";
 import type { Room } from "../types.js";
 
 export type BlufPhase = "submit_lies" | "vote" | "reveal";
@@ -15,6 +15,8 @@ export interface BlufOption {
 
 export interface BlufQuizState {
   roundId: number;
+  maxRounds: number | null;
+  finished: boolean;
   phase: BlufPhase;
   category: string;
   prompt: string;
@@ -34,10 +36,32 @@ interface BlufSecret {
 const secrets = new Map<string, BlufSecret>();
 const usedIds = new Map<string, Set<string>>();
 
-export function initBlufQuiz(room: Room, resetRound = true): BlufQuizState {
+export function initBlufQuiz(
+  room: Room,
+  resetRound = true,
+  maxRoundsOpt?: number | null
+): BlufQuizState {
+  const prev = room.gameState as BlufQuizState | null;
+  const maxRounds =
+    maxRoundsOpt !== undefined
+      ? maxRoundsOpt === 0
+        ? null
+        : maxRoundsOpt
+      : prev?.maxRounds ?? null;
+
+  if (!resetRound && prev && maxRounds && prev.roundId >= maxRounds) {
+    prev.finished = true;
+    return prev;
+  }
+
   const used = usedIds.get(room.code) ?? new Set<string>();
+  if (resetRound) used.clear();
   usedIds.set(room.code, used);
-  const item = pickRandom(CONTENT.blufquiz, used);
+  const pool =
+    (room.customPools.blufquiz as BlufQuizItem[] | undefined)?.length
+      ? (room.customPools.blufquiz as BlufQuizItem[])
+      : CONTENT.blufquiz;
+  const item = pickRandom(pool, used);
   used.add(item.id);
 
   secrets.set(room.code, {
@@ -47,9 +71,10 @@ export function initBlufQuiz(room: Room, resetRound = true): BlufQuizState {
     votes: new Map()
   });
 
-  const prev = room.gameState as BlufQuizState | null;
   const state: BlufQuizState = {
     roundId: resetRound ? 1 : (prev?.roundId ?? 0) + 1,
+    maxRounds,
+    finished: false,
     phase: "submit_lies",
     category: item.category,
     prompt: item.prompt,

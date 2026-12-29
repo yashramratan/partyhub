@@ -1,4 +1,4 @@
-import { CONTENT, pickRandom } from "../contentLoader.js";
+import { CONTENT, pickRandom, type MostLikelyItem } from "../contentLoader.js";
 import type { Room } from "../types.js";
 
 export type MostLikelyPhase = "vote" | "reveal";
@@ -12,6 +12,8 @@ export interface MostLikelyBar {
 
 export interface MostLikelyState {
   roundId: number;
+  maxRounds: number | null;
+  finished: boolean;
   phase: MostLikelyPhase;
   category: string;
   prompt: string;
@@ -22,17 +24,40 @@ export interface MostLikelyState {
 const votesMap = new Map<string, Map<string, string>>();
 const usedIds = new Map<string, Set<string>>();
 
-export function initMostLikely(room: Room, resetRound = true): MostLikelyState {
+export function initMostLikely(
+  room: Room,
+  resetRound = true,
+  maxRoundsOpt?: number | null
+): MostLikelyState {
+  const prev = room.gameState as MostLikelyState | null;
+  const maxRounds =
+    maxRoundsOpt !== undefined
+      ? maxRoundsOpt === 0
+        ? null
+        : maxRoundsOpt
+      : prev?.maxRounds ?? null;
+
+  if (!resetRound && prev && maxRounds && prev.roundId >= maxRounds) {
+    prev.finished = true;
+    return prev;
+  }
+
   const used = usedIds.get(room.code) ?? new Set<string>();
+  if (resetRound) used.clear();
   usedIds.set(room.code, used);
-  const item = pickRandom(CONTENT.mostlikely, used);
+  const pool =
+    (room.customPools.mostlikely as MostLikelyItem[] | undefined)?.length
+      ? (room.customPools.mostlikely as MostLikelyItem[])
+      : CONTENT.mostlikely;
+  const item = pickRandom(pool, used);
   used.add(item.id);
 
   votesMap.set(room.code, new Map());
-  const prev = room.gameState as MostLikelyState | null;
 
   const state: MostLikelyState = {
     roundId: resetRound ? 1 : (prev?.roundId ?? 0) + 1,
+    maxRounds,
+    finished: false,
     phase: "vote",
     category: item.category,
     prompt: item.prompt,

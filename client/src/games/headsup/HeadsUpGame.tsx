@@ -1,44 +1,50 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Motion } from "@capacitor/motion";
-import { Check, Play, RotateCcw, Smartphone, X } from "lucide-react";
-import headsupData from "../../content/headsup.json";
-import { CustomContentAccordion } from "../../components/CustomContentAccordion";
+import { BookOpen, Check, Play, RotateCcw, Smartphone, X } from "lucide-react";
 import { SegmentedControl } from "../../components/SegmentedControl";
 import { TactileButton } from "../../components/TactileButton";
 import { sfx } from "../../lib/audio";
+import {
+  getCategoriesForGame,
+  getEffectivePool,
+  loadContentStore,
+  toggleCategoryInStore,
+  type HeadsUpContentItem
+} from "../../lib/contentStore";
 import { haptics } from "../../lib/haptics";
-import { loadCustomItems, saveCustomItems } from "../../lib/storage";
-
-interface CardItem {
-  id: string;
-  word: string;
-  category: string;
-}
+import { lockLandscape, lockPortrait } from "../../lib/orientation";
 
 export const HeadsUpGame: React.FC<{
+  contentVersion?: number;
+  onOpenLists: () => void;
   setStickyBottom: (node: React.ReactNode) => void;
-}> = ({ setStickyBottom }) => {
-  const categories = useMemo(
-    () => ["Alle", ...Array.from(new Set(headsupData.map((d) => d.category)))],
-    []
-  );
-  const [selectedCat, setSelectedCat] = useState("Alle");
-  const [duration, setDuration] = useState(60);
-  const [customCards, setCustomCards] = useState<string[]>(() => loadCustomItems<string>("headsup"));
+}> = ({ contentVersion = 0, onOpenLists, setStickyBottom }) => {
+  const [store, setStore] = useState(() => loadContentStore());
+  const [duration, setDuration] = useState<number>(60); // 0 = ∞
   const [phase, setPhase] = useState<"setup" | "play" | "recap">("setup");
 
-  const [deck, setDeck] = useState<CardItem[]>([]);
+  const [deck, setDeck] = useState<HeadsUpContentItem[]>([]);
   const [idx, setIdx] = useState(0);
   const [timeLeft, setTimeLeft] = useState(60);
   const [flash, setFlash] = useState<"correct" | "pass" | null>(null);
   const [results, setResults] = useState<Array<{ word: string; guessed: boolean }>>([]);
+  const [dragX, setDragX] = useState(0);
+  const swipeStartX = useRef<number | null>(null);
   const cooldownRef = useRef(0);
 
-  const pool = useMemo(() => {
-    const customMapped = customCards.map((w, i) => ({ id: `hu_c_${i}`, word: w, category: "Eigen" }));
-    const base = selectedCat === "Alle" ? headsupData : headsupData.filter((d) => d.category === selectedCat);
-    return [...base, ...customMapped];
-  }, [selectedCat, customCards]);
+  useEffect(() => {
+    setStore(loadContentStore());
+  }, [contentVersion]);
+
+  const categories = useMemo(
+    () => getCategoriesForGame("headsup", store),
+    [store]
+  );
+
+  const pool = useMemo(
+    () => getEffectivePool<HeadsUpContentItem>("headsup", store),
+    [store]
+  );
 
   const startRound = () => {
     const shuffled = [...pool].sort(() => Math.random() - 0.5);
@@ -47,26 +53,19 @@ export const HeadsUpGame: React.FC<{
     setResults([]);
     setTimeLeft(duration);
     setFlash(null);
+    setDragX(0);
     setPhase("play");
-    try {
-      (screen.orientation as unknown as { lock?: (o: string) => Promise<void> })?.lock?.("landscape")?.catch(() => {});
-    } catch {
-      // ignore
-    }
+    lockLandscape();
   };
 
   const exitPlay = () => {
-    try {
-      (screen.orientation as unknown as { unlock?: () => void })?.unlock?.();
-    } catch {
-      // ignore
-    }
-    setPhase("setup");
+    lockPortrait();
+    setPhase("recap");
   };
 
   const handleAnswer = (guessed: boolean) => {
     const now = Date.now();
-    if (now - cooldownRef.current < 850) return;
+    if (now - cooldownRef.current < 650) return;
     cooldownRef.current = now;
 
     const current = deck[idx % deck.length];
@@ -81,31 +80,34 @@ export const HeadsUpGame: React.FC<{
       sfx.wrong();
       haptics.error();
     }
-    setTimeout(() => setFlash(null), 420);
+    setTimeout(() => setFlash(null), 400);
     setIdx((i) => i + 1);
   };
 
-  // Timer
+  // Unlock back to portrait on unmount
   useEffect(() => {
-    if (phase !== "play") return;
+    return () => {
+      lockPortrait();
+    };
+  }, []);
+
+  // Timer (disabled when duration === 0 / ∞)
+  useEffect(() => {
+    if (phase !== "play" || duration === 0) return;
     const id = setInterval(() => {
       setTimeLeft((t) => {
         if (t <= 1) {
           clearInterval(id);
           sfx.buzzer();
+          lockPortrait();
           setPhase("recap");
-          try {
-            (screen.orientation as unknown as { unlock?: () => void })?.unlock?.();
-          } catch {
-            // ignore
-          }
           return 0;
         }
         return t - 1;
       });
     }, 1000);
     return () => clearInterval(id);
-  }, [phase]);
+  }, [phase, duration]);
 
   // @capacitor/motion tilt listener
   useEffect(() => {
@@ -115,8 +117,6 @@ export const HeadsUpGame: React.FC<{
 
     Motion.addListener("accel", (event) => {
       if (cancelled) return;
-      // When phone is held upright against forehead in landscape, z-axis tilts:
-      // Forward tilt (nod down) -> positive z > 6.8, Backward tilt -> negative z < -6.8
       const z = event.accelerationIncludingGravity?.z ?? 0;
       if (z > 6.8) {
         handleAnswer(true);
@@ -129,7 +129,7 @@ export const HeadsUpGame: React.FC<{
         else removeHandle = handle;
       })
       .catch(() => {
-        // Browser fallback tap zones remain active
+        // Swipe & tap fallback remain active
       });
 
     return () => {
@@ -143,7 +143,7 @@ export const HeadsUpGame: React.FC<{
     if (phase === "setup") {
       setStickyBottom(
         <TactileButton variant="emerald" className="w-full py-4 text-lg" onClick={startRound}>
-          <Play className="w-5 h-5" /> Start Voorhoofd-Raadspel →
+          <Play className="w-5 h-5" /> Start Guess Who →
         </TactileButton>
       );
     } else {
@@ -151,17 +151,17 @@ export const HeadsUpGame: React.FC<{
     }
     return () => setStickyBottom(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, selectedCat, duration, pool]);
+  }, [phase, duration, pool]);
 
   if (phase === "setup") {
     return (
       <div className="space-y-4">
-        <div className="arcade-card p-4 space-y-3">
+        <div className="arcade-card p-4 space-y-2.5">
           <div className="flex items-center gap-2 text-emerald-400 font-bold text-sm">
-            <Smartphone className="w-4 h-4" /> Zo werkt het:
+            <Smartphone className="w-4 h-4" /> Zo werkt Guess Who:
           </div>
           <p className="text-xs leading-relaxed" style={{ color: "var(--text-muted)" }}>
-            Houd je telefoon horizontaal tegen je voorhoofd. Kantel naar voren voor <strong>Goed (+1)</strong> of naar achteren voor <strong>Pas</strong> (of tik links/rechts in de browser).
+            Het scherm draait automatisch naar <strong>landscape</strong>. Kantel naar voren voor <strong>Goed (+1)</strong> of naar achteren voor <strong>Pas</strong> — óf <strong>swipe naar rechts/links</strong> (of tik links/rechts).
           </p>
         </div>
 
@@ -175,55 +175,47 @@ export const HeadsUpGame: React.FC<{
               options={[
                 { value: 45, label: "45 sec" },
                 { value: 60, label: "60 sec" },
-                { value: 90, label: "90 sec" }
+                { value: 90, label: "90 sec" },
+                { value: 0, label: "∞" }
               ]}
             />
           </div>
 
-          <div>
-            <p className="text-xs font-bold mb-2" style={{ color: "var(--text-muted)" }}>Categorie</p>
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-bold" style={{ color: "var(--text-muted)" }}>
+                Categorieën ({pool.length} woorden actief)
+              </p>
+              <button
+                type="button"
+                onClick={onOpenLists}
+                className="inline-flex items-center gap-1 text-xs font-bold text-emerald-400 cursor-pointer"
+              >
+                <BookOpen className="w-3.5 h-3.5" /> Lijsten & Vragen
+              </button>
+            </div>
             <div className="flex flex-wrap gap-2">
-              {categories.map((cat) => {
-                const active = cat === selectedCat;
-                return (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => {
-                      sfx.tap();
-                      setSelectedCat(cat);
-                    }}
-                    className="px-3 py-1.5 rounded-full text-xs font-bold border cursor-pointer"
-                    style={
-                      active
-                        ? { backgroundColor: "#00e67625", borderColor: "#00e676", color: "#00e676" }
-                        : { backgroundColor: "transparent", borderColor: "var(--border-glass)", color: "var(--text-muted)" }
-                    }
-                  >
-                    {cat}
-                  </button>
-                );
-              })}
+              {categories.map((cat) => (
+                <button
+                  key={cat.name}
+                  type="button"
+                  onClick={() => {
+                    sfx.tap();
+                    setStore(toggleCategoryInStore(store, "headsup", cat.name));
+                  }}
+                  className="px-3 py-1.5 rounded-full text-xs font-bold border cursor-pointer"
+                  style={
+                    cat.enabled
+                      ? { backgroundColor: "#00e67625", borderColor: "#00e676", color: "#00e676" }
+                      : { backgroundColor: "transparent", borderColor: "var(--border-glass)", color: "var(--text-muted)", opacity: 0.55 }
+                  }
+                >
+                  {cat.name} ({cat.count})
+                </button>
+              ))}
             </div>
           </div>
         </div>
-
-        <CustomContentAccordion
-          title="Eigen raadwoorden"
-          placeholder="Bijv. Sinterklaas"
-          items={customCards}
-          accent="#00e676"
-          onAdd={(w) => {
-            const next = [...customCards, w];
-            setCustomCards(next);
-            saveCustomItems("headsup", next);
-          }}
-          onRemove={(i) => {
-            const next = customCards.filter((_, idx2) => idx2 !== i);
-            setCustomCards(next);
-            saveCustomItems("headsup", next);
-          }}
-        />
       </div>
     );
   }
@@ -232,14 +224,37 @@ export const HeadsUpGame: React.FC<{
     const current = deck[idx % deck.length];
     return (
       <div
-        className="fixed inset-0 z-50 flex flex-col justify-between p-4 select-none transition-colors"
+        className="fixed inset-0 z-50 flex flex-col justify-between p-4 select-none transition-colors touch-pan-y"
         style={{
           backgroundColor:
             flash === "correct"
               ? "#00b85c"
               : flash === "pass"
               ? "#e62958"
+              : dragX > 45
+              ? "rgba(0, 184, 92, 0.35)"
+              : dragX < -45
+              ? "rgba(230, 41, 88, 0.35)"
               : "#070914"
+        }}
+        onPointerDown={(e) => {
+          swipeStartX.current = e.clientX;
+        }}
+        onPointerMove={(e) => {
+          if (swipeStartX.current === null) return;
+          setDragX(e.clientX - swipeStartX.current);
+        }}
+        onPointerUp={() => {
+          if (swipeStartX.current !== null) {
+            if (dragX > 75) handleAnswer(true);
+            else if (dragX < -75) handleAnswer(false);
+          }
+          swipeStartX.current = null;
+          setDragX(0);
+        }}
+        onPointerCancel={() => {
+          swipeStartX.current = null;
+          setDragX(0);
         }}
       >
         <div className="flex items-center justify-between safe-top">
@@ -247,31 +262,33 @@ export const HeadsUpGame: React.FC<{
             Score: {results.filter((r) => r.guessed).length}
           </span>
           <span className="font-display text-2xl font-bold text-white bg-white/10 px-4 py-1 rounded-full">
-            {timeLeft}s
+            {duration > 0 ? `${timeLeft}s` : "∞"}
           </span>
           <button
             type="button"
             onClick={exitPlay}
-            className="px-3 py-1.5 rounded-xl bg-white/10 text-white text-xs font-bold cursor-pointer"
+            className="px-3.5 py-1.5 rounded-xl bg-white/15 text-white text-xs font-bold cursor-pointer"
           >
-            Stop
+            Stop & Overzicht
           </button>
         </div>
 
         <div className="flex-1 flex items-center justify-center relative">
-          {/* Browser / fallback left-right tap zones */}
           <button
             type="button"
             aria-label="Pas"
             onClick={() => handleAnswer(false)}
-            className="absolute left-0 top-0 bottom-0 w-1/3 flex items-center justify-start pl-4 opacity-40 hover:opacity-80 cursor-pointer"
+            className="absolute left-0 top-0 bottom-0 w-1/4 flex items-center justify-start pl-3 opacity-50 hover:opacity-90 cursor-pointer"
           >
             <span className="px-3 py-2 rounded-xl bg-rose-500/30 text-rose-200 text-xs font-bold">
               ◀ PAS
             </span>
           </button>
 
-          <div className="text-center px-6 pointer-events-none">
+          <div
+            className="text-center px-6 pointer-events-none transition-transform"
+            style={{ transform: `translateX(${Math.max(-80, Math.min(80, dragX * 0.45))}px)` }}
+          >
             <span className="text-xs uppercase tracking-widest text-slate-400 font-bold">
               {current?.category}
             </span>
@@ -284,7 +301,7 @@ export const HeadsUpGame: React.FC<{
             type="button"
             aria-label="Goed"
             onClick={() => handleAnswer(true)}
-            className="absolute right-0 top-0 bottom-0 w-1/3 flex items-center justify-end pr-4 opacity-40 hover:opacity-80 cursor-pointer"
+            className="absolute right-0 top-0 bottom-0 w-1/4 flex items-center justify-end pr-3 opacity-50 hover:opacity-90 cursor-pointer"
           >
             <span className="px-3 py-2 rounded-xl bg-emerald-500/30 text-emerald-200 text-xs font-bold">
               GOED ▶
@@ -293,7 +310,7 @@ export const HeadsUpGame: React.FC<{
         </div>
 
         <div className="text-center text-xs text-slate-400 safe-bottom">
-          Kantel naar voren = Goed · Kantel naar achteren = Pas
+          Kantel of swipe naar rechts = Goed · Kantel of swipe naar links = Pas
         </div>
       </div>
     );

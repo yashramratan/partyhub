@@ -1,5 +1,6 @@
 import React from "react";
 import {
+  BookOpen,
   ChevronRight,
   Disc,
   EyeOff,
@@ -42,7 +43,8 @@ export const HubHome: React.FC<{
   serverOnline: boolean;
   onSelectGame: (id: GameId) => void;
   onOpenSettings: () => void;
-}> = ({ serverOnline, onSelectGame, onOpenSettings }) => {
+  onOpenLists: () => void;
+}> = ({ serverOnline, onSelectGame, onOpenSettings, onOpenLists }) => {
   return (
     <div className="space-y-6">
       {/* Hero Banner */}
@@ -55,22 +57,42 @@ export const HubHome: React.FC<{
             8 Nederlandse partygames — speel direct op één telefoon of verbind samen via TV.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            sfx.tap();
-            haptics.light();
-            onOpenSettings();
-          }}
-          aria-label="Instellingen"
-          className="w-11 h-11 rounded-2xl border flex items-center justify-center shrink-0 cursor-pointer active:scale-95 transition-transform"
-          style={{
-            backgroundColor: "var(--bg-surface-raised)",
-            borderColor: "var(--border-glass)"
-          }}
-        >
-          <Settings className="w-5 h-5" />
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              sfx.tap();
+              haptics.light();
+              onOpenLists();
+            }}
+            aria-label="Lijsten en Vragen"
+            title="Lijsten & Vragen"
+            className="h-11 px-3 rounded-2xl border flex items-center gap-1.5 text-xs font-bold cursor-pointer active:scale-95 transition-transform"
+            style={{
+              backgroundColor: "var(--bg-surface-raised)",
+              borderColor: "var(--border-glass)"
+            }}
+          >
+            <BookOpen className="w-4 h-4 text-cyan-400" />
+            <span className="hidden sm:inline">Lijsten</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              sfx.tap();
+              haptics.light();
+              onOpenSettings();
+            }}
+            aria-label="Instellingen"
+            className="w-11 h-11 rounded-2xl border flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
+            style={{
+              backgroundColor: "var(--bg-surface-raised)",
+              borderColor: "var(--border-glass)"
+            }}
+          >
+            <Settings className="w-5 h-5" />
+          </button>
+        </div>
       </div>
 
       {/* Offline & Hybrid */}

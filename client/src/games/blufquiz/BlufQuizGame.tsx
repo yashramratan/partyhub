@@ -1,12 +1,17 @@
 import React, { useEffect, useState } from "react";
-import { Eye, Play, RotateCcw, Send, Vote, WifiOff } from "lucide-react";
+import { BookOpen, Eye, Play, RotateCcw, Send, Trophy, Vote, WifiOff } from "lucide-react";
 import type { Socket } from "socket.io-client";
+import { HostLiveControls } from "../../components/HostLiveControls";
 import { OnlineLobbyPanel } from "../../components/OnlineLobbyPanel";
+import { SegmentedControl } from "../../components/SegmentedControl";
 import { TactileButton } from "../../components/TactileButton";
+import { getEffectivePool, loadContentStore, type BlufQuizContentItem } from "../../lib/contentStore";
 import type { RoomSnapshot } from "../../lib/socket";
 
 interface BlufState {
   roundId: number;
+  maxRounds: number | null;
+  finished: boolean;
   phase: "submit_lies" | "vote" | "reveal";
   category: string;
   prompt: string;
@@ -34,6 +39,8 @@ export const BlufQuizGame: React.FC<{
   hostName: string;
   onHostNameChange: (name: string) => void;
   onToggleHostPlaying: (playing: boolean, name?: string) => void;
+  contentVersion?: number;
+  onOpenLists: () => void;
   setStickyBottom: (node: React.ReactNode) => void;
 }> = ({
   socket,
@@ -46,8 +53,11 @@ export const BlufQuizGame: React.FC<{
   hostName,
   onHostNameChange,
   onToggleHostPlaying,
+  contentVersion = 0,
+  onOpenLists,
   setStickyBottom
 }) => {
+  const [maxRounds, setMaxRounds] = useState<number>(0); // 0 = ∞
   const [lieInput, setLieInput] = useState("");
   const [lieFeedback, setLieFeedback] = useState("");
 
@@ -70,7 +80,15 @@ export const BlufQuizGame: React.FC<{
           variant="purple"
           className="w-full py-4 text-lg"
           disabled={!serverOnline || !ready}
-          onClick={() => socket?.emit("select_game", { code: room.code, game: "blufquiz" })}
+          onClick={() => {
+            const store = loadContentStore();
+            const customPool = getEffectivePool<BlufQuizContentItem>("blufquiz", store);
+            socket?.emit("select_game", {
+              code: room.code,
+              game: "blufquiz",
+              options: { maxRounds, customPool }
+            });
+          }}
         >
           <Play className="w-5 h-5" />
           {!ready ? "Min. 2 spelers nodig..." : "Start Bluf-Quiz →"}
@@ -80,7 +98,7 @@ export const BlufQuizGame: React.FC<{
       setStickyBottom(null);
     }
     return () => setStickyBottom(null);
-  }, [gState, room, serverOnline, socket, setStickyBottom]);
+  }, [gState, room, serverOnline, maxRounds, contentVersion, socket, setStickyBottom]);
 
   if (!serverOnline) {
     return (
@@ -94,26 +112,81 @@ export const BlufQuizGame: React.FC<{
 
   if (!gState) {
     return (
-      <OnlineLobbyPanel
-        room={room}
-        serverUrl={serverUrl}
-        accent="#a855f7"
-        onKickPlayer={onKickPlayer}
-        hostName={hostName}
-        onHostNameChange={onHostNameChange}
-        onToggleHostPlaying={onToggleHostPlaying}
-      />
+      <div className="space-y-4">
+        <OnlineLobbyPanel
+          room={room}
+          serverUrl={serverUrl}
+          accent="#a855f7"
+          onKickPlayer={onKickPlayer}
+          hostName={hostName}
+          onHostNameChange={onHostNameChange}
+          onToggleHostPlaying={onToggleHostPlaying}
+        />
+        <div className="arcade-card p-4 space-y-3">
+          <div>
+            <p className="text-xs font-bold mb-2" style={{ color: "var(--text-muted)" }}>Aantal rondes</p>
+            <SegmentedControl
+              accent="#a855f7"
+              value={maxRounds}
+              onChange={setMaxRounds}
+              options={[
+                { value: 5, label: "5 rondes" },
+                { value: 10, label: "10 rondes" },
+                { value: 0, label: "∞" }
+              ]}
+            />
+          </div>
+          <button
+            type="button"
+            onClick={onOpenLists}
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-purple-400 cursor-pointer"
+          >
+            <BookOpen className="w-3.5 h-3.5" /> Lijsten & Vragen beheren
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (gState.finished) {
+    const sorted = [...room.players].sort((a, b) => b.score - a.score);
+    return (
+      <div className="arcade-card p-6 text-center space-y-4">
+        <Trophy className="w-16 h-16 mx-auto text-amber-400" />
+        <h2 className="font-display text-3xl font-bold">Eindstand Bluf-Quiz</h2>
+        <div className="space-y-2">
+          {sorted.map((p, i) => (
+            <div key={p.id} className="flex justify-between px-4 py-2.5 rounded-xl" style={{ backgroundColor: "var(--bg-input)" }}>
+              <span className="font-bold">#{i + 1} {p.name}</span>
+              <span className="font-display font-bold text-purple-400">{p.score} pt</span>
+            </div>
+          ))}
+        </div>
+        <TactileButton
+          variant="purple"
+          className="w-full py-4"
+          onClick={() => socket?.emit("select_game", { code: room.code, game: "lobby" })}
+        >
+          <RotateCcw className="w-5 h-5" /> Terug naar lobby
+        </TactileButton>
+      </div>
     );
   }
 
   const hostSubmitted = Boolean(hostPlayerId && gState.submittedPlayerIds.includes(hostPlayerId));
   const hostVoted = Boolean(hostPlayerId && gState.votedPlayerIds.includes(hostPlayerId));
 
+  const forceNext = () => {
+    if (gState.phase === "submit_lies") socket?.emit("bluf_start_vote", { code: room.code });
+    else if (gState.phase === "vote") socket?.emit("bluf_reveal", { code: room.code });
+    else socket?.emit("bluf_next", { code: room.code });
+  };
+
   return (
     <div className="space-y-4">
       <div className="arcade-card p-5 space-y-3 text-center">
         <span className="text-xs font-extrabold uppercase px-3 py-1 rounded-full bg-purple-500/20 text-purple-400">
-          Ronde {gState.roundId} · {gState.category}
+          Ronde {gState.roundId}{gState.maxRounds ? ` / ${gState.maxRounds}` : ""} · {gState.category}
         </span>
         <h2 className="font-display text-xl font-bold">{gState.prompt}</h2>
 
@@ -254,6 +327,14 @@ export const BlufQuizGame: React.FC<{
           </div>
         )}
       </div>
+
+      <HostLiveControls
+        room={room}
+        accent="#a855f7"
+        onForceNext={forceNext}
+        onStopGame={() => socket?.emit("end_game", { code: room.code })}
+        onKickPlayer={onKickPlayer}
+      />
     </div>
   );
 };

@@ -1,18 +1,25 @@
-import React, { useEffect, useState } from "react";
-import { Check, Eye, EyeOff, Send, Zap } from "lucide-react";
+import React, { useCallback, useEffect, useState } from "react";
+import { Check, Eye, EyeOff, LogOut, Send, WifiOff, Zap } from "lucide-react";
 import type { Socket } from "socket.io-client";
 import { TactileButton } from "../components/TactileButton";
+import { PLAYER_MARKER_COLORS, WavelengthDial } from "../components/WavelengthDial";
 import { sfx } from "../lib/audio";
 import { haptics } from "../lib/haptics";
+import { useKeepAwake } from "../lib/keepAwake";
 import { createPartySocket, type RoomSnapshot } from "../lib/socket";
+
+const LS_ROOM = "ph_room";
+const LS_NAME = "ph_name";
+const LS_PID = "ph_pid";
 
 export const PlayApp: React.FC = () => {
   const params = new URLSearchParams(window.location.search);
-  const initialRoom = (params.get("room") || sessionStorage.getItem("ph_room") || "").toUpperCase();
+  const initialRoom = (params.get("room") || localStorage.getItem(LS_ROOM) || "").toUpperCase();
   const [roomCode, setRoomCode] = useState(initialRoom);
-  const [name, setName] = useState(sessionStorage.getItem("ph_name") || "");
-  const [playerId, setPlayerId] = useState<string | null>(sessionStorage.getItem("ph_pid"));
+  const [name, setName] = useState(localStorage.getItem(LS_NAME) || "");
+  const [playerId, setPlayerId] = useState<string | null>(localStorage.getItem(LS_PID));
   const [joined, setJoined] = useState(false);
+  const [connected, setConnected] = useState(false);
   const [error, setError] = useState("");
   const [room, setRoom] = useState<RoomSnapshot | null>(null);
   const [socket, setSocket] = useState<Socket | null>(null);
@@ -23,10 +30,48 @@ export const PlayApp: React.FC = () => {
   const [lieInput, setLieInput] = useState("");
   const [lieFeedback, setLieFeedback] = useState("");
   const [hintInput, setHintInput] = useState("");
+  const [myWlGuess, setMyWlGuess] = useState(50);
+
+  useKeepAwake(joined && Boolean(room));
+
+  const attemptRejoin = useCallback(
+    (s: Socket, codeOverride?: string, nameOverride?: string, pidOverride?: string | null) => {
+      const c = (codeOverride ?? localStorage.getItem(LS_ROOM) ?? "").trim().toUpperCase();
+      const n = (nameOverride ?? localStorage.getItem(LS_NAME) ?? "").trim();
+      const pid = pidOverride !== undefined ? pidOverride : localStorage.getItem(LS_PID);
+      if (c.length !== 4 || !n) return;
+
+      s.emit(
+        "join_room",
+        { code: c, name: n, playerId: pid ?? undefined },
+        (res: { ok: boolean; playerId?: string; room?: RoomSnapshot }) => {
+          if (res?.ok && res.playerId && res.room) {
+            setPlayerId(res.playerId);
+            localStorage.setItem(LS_PID, res.playerId);
+            localStorage.setItem(LS_ROOM, c);
+            localStorage.setItem(LS_NAME, n);
+            setRoom(res.room);
+            setJoined(true);
+            setError("");
+          }
+        }
+      );
+    },
+    []
+  );
 
   useEffect(() => {
     const s = createPartySocket(window.location.origin);
     setSocket(s);
+
+    s.on("connect", () => {
+      setConnected(true);
+      attemptRejoin(s);
+    });
+
+    s.on("disconnect", () => {
+      setConnected(false);
+    });
 
     s.on("room_state", (snap: RoomSnapshot) => {
       setRoom(snap);
@@ -38,33 +83,26 @@ export const PlayApp: React.FC = () => {
     });
 
     s.on("kicked", (data: { reason?: string }) => {
+      localStorage.removeItem(LS_ROOM);
+      localStorage.removeItem(LS_PID);
       setJoined(false);
+      setRoom(null);
       setError(data?.reason ?? "Verwijderd uit kamer.");
     });
 
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        if (!s.connected) s.connect();
+        else attemptRejoin(s);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+
     return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
       s.disconnect();
     };
-  }, []);
-
-  // Auto-rejoin if sessionStorage has room & name
-  useEffect(() => {
-    if (!socket || joined) return;
-    if (initialRoom && name && playerId) {
-      socket.emit(
-        "join_room",
-        { code: initialRoom, name, playerId },
-        (res: { ok: boolean; playerId?: string; room?: RoomSnapshot }) => {
-          if (res?.ok && res.playerId && res.room) {
-            setPlayerId(res.playerId);
-            setRoom(res.room);
-            setJoined(true);
-          }
-        }
-      );
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [socket]);
+  }, [attemptRejoin]);
 
   const handleJoin = (e: React.FormEvent) => {
     e.preventDefault();
@@ -76,9 +114,11 @@ export const PlayApp: React.FC = () => {
       setError("Vul een 4-letter kamercode en je naam in.");
       return;
     }
+    const storedRoom = localStorage.getItem(LS_ROOM);
+    const pidToUse = storedRoom === code ? playerId : null;
     socket.emit(
       "join_room",
-      { code, name: cleanName, playerId },
+      { code, name: cleanName, playerId: pidToUse ?? undefined },
       (res: { ok: boolean; reason?: string; playerId?: string; playerName?: string; room?: RoomSnapshot }) => {
         if (!res?.ok) {
           setError(res?.reason ?? "Kan niet verbinden.");
@@ -86,15 +126,22 @@ export const PlayApp: React.FC = () => {
         }
         if (res.playerId) {
           setPlayerId(res.playerId);
-          sessionStorage.setItem("ph_pid", res.playerId);
+          localStorage.setItem(LS_PID, res.playerId);
         }
-        sessionStorage.setItem("ph_room", code);
-        sessionStorage.setItem("ph_name", cleanName);
+        localStorage.setItem(LS_ROOM, code);
+        localStorage.setItem(LS_NAME, cleanName);
         if (res.room) setRoom(res.room);
         setJoined(true);
         sfx.guessed();
       }
     );
+  };
+
+  const leaveRoom = () => {
+    localStorage.removeItem(LS_ROOM);
+    localStorage.removeItem(LS_PID);
+    setJoined(false);
+    setRoom(null);
   };
 
   if (!joined || !room) {
@@ -142,12 +189,27 @@ export const PlayApp: React.FC = () => {
 
   return (
     <div className="min-h-dvh flex flex-col p-4 max-w-md mx-auto safe-top safe-bottom space-y-4">
-      <header className="arcade-card px-4 py-3 flex items-center justify-between">
+      <header className="arcade-card px-4 py-3 flex items-center justify-between gap-2">
         <div>
           <span className="text-[11px] font-bold uppercase text-cyan-400">Kamer {room.code}</span>
           <div className="font-display font-bold">{me?.name ?? name}</div>
         </div>
-        <span className="font-display text-lg font-bold text-amber-400">{me?.score ?? 0} pt</span>
+        <div className="flex items-center gap-2.5">
+          {!connected && (
+            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-400">
+              <WifiOff className="w-3.5 h-3.5" /> Herverbinden...
+            </span>
+          )}
+          <span className="font-display text-lg font-bold text-amber-400">{me?.score ?? 0} pt</span>
+          <button
+            type="button"
+            onClick={leaveRoom}
+            aria-label="Verlaat kamer"
+            className="p-1.5 rounded-lg text-rose-400 hover:bg-rose-500/15 cursor-pointer"
+          >
+            <LogOut className="w-4 h-4" />
+          </button>
+        </div>
       </header>
 
       <main className="flex-1 flex flex-col justify-center space-y-4">
@@ -238,7 +300,7 @@ export const PlayApp: React.FC = () => {
           );
         })()}
 
-        {/* De Infiltrant */}
+        {/* Imposter */}
         {room.activeGame === "infiltrant" && (() => {
           const st = room.gameState as {
             phase: "roles" | "voting" | "reveal";
@@ -255,7 +317,7 @@ export const PlayApp: React.FC = () => {
             <div className="arcade-card p-5 space-y-4 text-center">
               {st.phase === "roles" && (
                 <>
-                  <h2 className="font-display text-xl font-bold">Jouw Geheime Rol</h2>
+                  <h2 className="font-display text-xl font-bold">Jouw Geheime Rol (Imposter)</h2>
                   <TactileButton variant="coral" className="w-full" onClick={() => setShowRole((v) => !v)}>
                     {showRole ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     {showRole ? "Verberg rol" : "Tik om rol te bekijken"}
@@ -264,9 +326,9 @@ export const PlayApp: React.FC = () => {
                     <div className="p-4 rounded-2xl border" style={{ backgroundColor: "var(--bg-input)", borderColor: "var(--border-glass)" }}>
                       {sec.isInfiltrant ? (
                         <>
-                          <div className="font-display text-2xl font-bold text-rose-400">JIJ BENT DE INFILTRANT!</div>
+                          <div className="font-display text-2xl font-bold text-rose-400">JIJ BENT DE IMPOSTER!</div>
                           <p className="text-xs mt-1" style={{ color: "var(--text-muted)" }}>
-                            {sec.word ? `Jouw afwijkende woord: ${sec.word}` : "Je weet de geheime locatie niet. Doe alsof!"}
+                            {sec.word ? `Jouw verwante woord: ${sec.word}` : "Je weet de geheime locatie niet. Doe alsof!"}
                           </p>
                         </>
                       ) : (
@@ -282,7 +344,7 @@ export const PlayApp: React.FC = () => {
 
               {st.phase === "voting" && (
                 <div className="space-y-2.5">
-                  <h2 className="font-display text-xl font-bold">Wie is de Infiltrant?</h2>
+                  <h2 className="font-display text-xl font-bold">Wie is de Imposter?</h2>
                   {room.players
                     .filter((p) => p.id !== playerId)
                     .map((p) => (
@@ -431,7 +493,7 @@ export const PlayApp: React.FC = () => {
           );
         })()}
 
-        {/* Buzzer Pubquiz */}
+        {/* Pubquiz */}
         {room.activeGame === "pubquiz" && (() => {
           const st = room.gameState as {
             roundId: number;
@@ -494,34 +556,59 @@ export const PlayApp: React.FC = () => {
           );
         })()}
 
-        {/* Op Eén Lijn (Wavelength) */}
+        {/* Wavelength */}
         {room.activeGame === "wavelength" && (() => {
           const st = room.gameState as {
+            mode: "group" | "1v1";
             phase: "clue" | "guess" | "reveal";
+            theme: string;
             leftLabel: string;
             rightLabel: string;
             psychicPlayerId: string;
             psychicName: string;
+            activeGuesserIds: string[];
+            activeGuesserNames: string[];
             hint: string | null;
             guessValue: number;
+            lockedPlayerIds: string[];
+            playerGuesses: Array<{ playerId: string; playerName: string; value: number; points?: number }>;
+            revealedTarget: number | null;
             pointsAwarded: number | null;
           };
           const isPsychic = st.psychicPlayerId === playerId;
+          const isGuesser = Boolean(
+            playerId && !isPsychic && (!st.activeGuesserIds?.length || st.activeGuesserIds.includes(playerId))
+          );
+          const isLocked = Boolean(playerId && st.lockedPlayerIds?.includes(playerId));
           const targetVal = secret?.game === "wavelength" && typeof secret.data === "number" ? secret.data : null;
+
+          const markers =
+            st.phase === "reveal" && st.playerGuesses?.length > 0
+              ? st.playerGuesses.map((g, i) => ({
+                  id: g.playerId,
+                  name: g.playerName,
+                  value: g.value,
+                  color: PLAYER_MARKER_COLORS[i % PLAYER_MARKER_COLORS.length],
+                  points: g.points
+                }))
+              : [];
 
           return (
             <div className="arcade-card p-5 space-y-4 text-center">
-              <div className="flex justify-between text-xs font-bold">
-                <span className="text-cyan-400">◀ {st.leftLabel}</span>
-                <span className="text-amber-400">{st.rightLabel} ▶</span>
-              </div>
+              <WavelengthDial
+                theme={st.theme}
+                leftLabel={st.leftLabel}
+                rightLabel={st.rightLabel}
+                guessValue={isGuesser ? myWlGuess : st.guessValue}
+                revealedTarget={st.phase === "reveal" ? st.revealedTarget : isPsychic ? targetVal : null}
+                markers={markers}
+                showGuessNeedle={st.phase !== "clue"}
+                size={260}
+              />
 
               {isPsychic && st.phase === "clue" ? (
                 <div className="space-y-3">
-                  <div className="p-3 rounded-xl bg-teal-500/15 border border-teal-500/40">
-                    <div className="text-xs font-bold text-teal-400">JOUW GEHEIME DOELWIT (0–100)</div>
-                    <div className="font-display text-4xl font-bold">{targetVal ?? "?"}</div>
-                  </div>
+                  <p className="text-xs font-bold text-teal-400">Jij bent Hintgever! Bedenk een hint voor de groene doelzone.</p>
                   <input
                     type="text"
                     maxLength={60}
@@ -544,26 +631,51 @@ export const PlayApp: React.FC = () => {
                     <Check className="w-4 h-4" /> Hint versturen
                   </TactileButton>
                 </div>
-              ) : st.phase === "guess" && !isPsychic ? (
+              ) : st.phase === "guess" ? (
                 <div className="space-y-3">
-                  <p className="font-display text-xl font-bold text-teal-400">Hint: "{st.hint}"</p>
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    value={st.guessValue}
-                    onChange={(e) => socket?.emit("wl_guess", { code: room.code, value: Number(e.target.value) })}
-                    className="w-full accent-teal-400"
-                  />
-                  <p className="text-xs" style={{ color: "var(--text-muted)" }}>
-                    Huidige wijzer: {st.guessValue}
-                  </p>
+                  <p className="font-display text-xl font-bold text-teal-400">Hint: &quot;{st.hint}&quot;</p>
+                  {isGuesser && playerId ? (
+                    <>
+                      <p className="text-xs font-bold" style={{ color: "var(--text-muted)" }}>
+                        {isLocked ? "Jouw gok staat vast! Wacht op de onthulling..." : "Schuif de wijzer en tik op Vastzetten"}
+                      </p>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        disabled={isLocked}
+                        value={myWlGuess}
+                        onChange={(e) => setMyWlGuess(Number(e.target.value))}
+                        className="w-full accent-teal-400"
+                      />
+                      {!isLocked && (
+                        <TactileButton
+                          customBg="#14b8a6"
+                          customLip="#0f766e"
+                          customFg="#ffffff"
+                          className="w-full"
+                          onClick={() => {
+                            sfx.guessed();
+                            socket?.emit("wl_lock_guess", { code: room.code, playerId, value: myWlGuess });
+                          }}
+                        >
+                          <Check className="w-4 h-4" /> Vastzetten ({myWlGuess})
+                        </TactileButton>
+                      )}
+                    </>
+                  ) : (
+                    <p className="text-xs font-bold" style={{ color: "var(--text-muted)" }}>
+                      {st.mode === "1v1"
+                        ? `1v1 Duel: ${st.activeGuesserNames.join(" vs ")} — kijk op TV!`
+                        : "Spelers zetten hun wijzer vast..."}
+                    </p>
+                  )}
                 </div>
               ) : (
                 <p className="text-sm font-bold" style={{ color: "var(--text-muted)" }}>
                   {st.phase === "reveal"
-                    ? `Score deze ronde: +${st.pointsAwarded} pt!`
-                    : `Wachten op ${st.psychicName}...`}
+                    ? `Beste score deze ronde: +${st.pointsAwarded} pt!`
+                    : `Wacht op hint van ${st.psychicName}...`}
                 </p>
               )}
             </div>

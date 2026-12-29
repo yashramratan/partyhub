@@ -1,13 +1,17 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Check, Play, RotateCcw, SkipForward, Trophy, Users } from "lucide-react";
-import woordrushData from "../../content/woordrush.json";
-import { CustomContentAccordion } from "../../components/CustomContentAccordion";
+import { BookOpen, Check, Play, RotateCcw, SkipForward, Square, Trophy, Users } from "lucide-react";
 import { PlayerChips } from "../../components/PlayerChips";
 import { SegmentedControl } from "../../components/SegmentedControl";
 import { TactileButton } from "../../components/TactileButton";
 import { sfx } from "../../lib/audio";
+import {
+  getCategoriesForGame,
+  getEffectivePool,
+  loadContentStore,
+  toggleCategoryInStore,
+  type WoordRushItem
+} from "../../lib/contentStore";
 import { haptics } from "../../lib/haptics";
-import { loadCustomItems, saveCustomItems } from "../../lib/storage";
 
 const TEAM_COLORS = [
   { name: "Team Vlam", hex: "#00d4ff" },
@@ -34,15 +38,14 @@ function shuffleWords(items: string[]): string[] {
 }
 
 export const WoordRushGame: React.FC<{
+  contentVersion?: number;
+  onOpenLists: () => void;
   setStickyBottom: (node: React.ReactNode) => void;
-}> = ({ setStickyBottom }) => {
+}> = ({ contentVersion = 0, onOpenLists, setStickyBottom }) => {
   const [phase, setPhase] = useState<"setup" | "ready" | "play" | "recap" | "end">("setup");
-  const [selectedCats, setSelectedCats] = useState<string[]>(
-    woordrushData.categories.map((c) => c.id)
-  );
-  const [customWords, setCustomWords] = useState<string[]>(() => loadCustomItems<string>("woordrush"));
-  const [roundSeconds, setRoundSeconds] = useState<number>(30);
-  const [targetScore, setTargetScore] = useState<number>(30);
+  const [store, setStore] = useState(() => loadContentStore());
+  const [roundSeconds, setRoundSeconds] = useState<number>(30); // 0 = ∞
+  const [targetScore, setTargetScore] = useState<number>(30); // 0 = ∞
   const [skipPenalty, setSkipPenalty] = useState<boolean>(false);
 
   const [teams, setTeams] = useState<Team[]>([
@@ -56,12 +59,19 @@ export const WoordRushGame: React.FC<{
   const [timeLeft, setTimeLeft] = useState(30);
   const [roundDelta, setRoundDelta] = useState(0);
 
+  useEffect(() => {
+    setStore(loadContentStore());
+  }, [contentVersion]);
+
+  const categories = useMemo(
+    () => getCategoriesForGame("woordrush", store),
+    [store]
+  );
+
   const totalPool = useMemo(() => {
-    const catWords = woordrushData.categories
-      .filter((c) => selectedCats.includes(c.id))
-      .flatMap((c) => c.words);
-    return Array.from(new Set([...catWords, ...customWords]));
-  }, [selectedCats, customWords]);
+    const items = getEffectivePool<WoordRushItem>("woordrush", store);
+    return Array.from(new Set(items.map((i) => i.word)));
+  }, [store]);
 
   const drawFive = (currentDeck: string[]): { words: string[]; nextDeck: string[] } => {
     let working = [...currentDeck];
@@ -109,7 +119,7 @@ export const WoordRushGame: React.FC<{
   };
 
   useEffect(() => {
-    if (phase !== "play") return;
+    if (phase !== "play" || roundSeconds === 0) return;
     const id = setInterval(() => {
       setTimeLeft((prev) => {
         if (prev <= 1) {
@@ -123,7 +133,7 @@ export const WoordRushGame: React.FC<{
     }, 1000);
     return () => clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, guessedMask]);
+  }, [phase, guessedMask, roundSeconds]);
 
   const toggleWord = (idx: number) => {
     const next = [...guessedMask];
@@ -136,7 +146,6 @@ export const WoordRushGame: React.FC<{
       sfx.skipped();
     }
     if (next.every(Boolean)) {
-      // Bonus: draw next card automatically while time remains!
       const { words, nextDeck } = drawFive(deck);
       setDeck(nextDeck);
       setTeams((prev) =>
@@ -148,7 +157,7 @@ export const WoordRushGame: React.FC<{
   };
 
   const nextTeamOrEnd = () => {
-    const winner = teams.find((t) => t.score >= targetScore);
+    const winner = targetScore > 0 ? teams.find((t) => t.score >= targetScore) : undefined;
     if (winner) {
       sfx.victory();
       haptics.success();
@@ -173,7 +182,7 @@ export const WoordRushGame: React.FC<{
           disabled={totalPool.length < 5}
           onClick={startMatch}
         >
-          <Play className="w-5 h-5" /> Start WoordRush →
+          <Play className="w-5 h-5" /> Start 30 Seconds →
         </TactileButton>
       );
     } else {
@@ -197,7 +206,16 @@ export const WoordRushGame: React.FC<{
                 onClick={() => {
                   const idx = teams.length;
                   const c = TEAM_COLORS[idx % TEAM_COLORS.length];
-                  setTeams([...teams, { name: c.name, color: c.hex, score: 0, players: [`Speler ${idx * 2 + 1}`, `Speler ${idx * 2 + 2}`], playerIdx: 0 }]);
+                  setTeams([
+                    ...teams,
+                    {
+                      name: c.name,
+                      color: c.hex,
+                      score: 0,
+                      players: [`Speler ${idx * 2 + 1}`, `Speler ${idx * 2 + 2}`],
+                      playerIdx: 0
+                    }
+                  ]);
                 }}
                 className="text-xs font-bold px-3 py-1.5 rounded-full border cursor-pointer"
                 style={{ borderColor: "#00d4ff", color: "#00d4ff" }}
@@ -267,7 +285,8 @@ export const WoordRushGame: React.FC<{
               options={[
                 { value: 30, label: "30 sec" },
                 { value: 45, label: "45 sec" },
-                { value: 60, label: "60 sec" }
+                { value: 60, label: "60 sec" },
+                { value: 0, label: "∞" }
               ]}
             />
           </div>
@@ -281,7 +300,8 @@ export const WoordRushGame: React.FC<{
               options={[
                 { value: 15, label: "15 pt" },
                 { value: 30, label: "30 pt" },
-                { value: 50, label: "50 pt" }
+                { value: 50, label: "50 pt" },
+                { value: 0, label: "∞" }
               ]}
             />
           </div>
@@ -303,53 +323,40 @@ export const WoordRushGame: React.FC<{
           </div>
         </div>
 
-        <div className="arcade-card p-4 space-y-2">
-          <p className="text-xs font-bold" style={{ color: "var(--text-muted)" }}>
-            Categorieën ({totalPool.length} woorden beschikbaar)
-          </p>
+        <div className="arcade-card p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-bold" style={{ color: "var(--text-muted)" }}>
+              Categorieën ({totalPool.length} woorden actief)
+            </p>
+            <button
+              type="button"
+              onClick={onOpenLists}
+              className="inline-flex items-center gap-1 text-xs font-bold text-cyan-400 cursor-pointer"
+            >
+              <BookOpen className="w-3.5 h-3.5" /> Lijsten & Vragen
+            </button>
+          </div>
           <div className="flex flex-wrap gap-2">
-            {woordrushData.categories.map((cat) => {
-              const active = selectedCats.includes(cat.id);
-              return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() => {
-                    sfx.tap();
-                    setSelectedCats((prev) =>
-                      active && prev.length > 1 ? prev.filter((id) => id !== cat.id) : active ? prev : [...prev, cat.id]
-                    );
-                  }}
-                  className="px-3 py-1.5 rounded-full text-xs font-bold border cursor-pointer"
-                  style={
-                    active
-                      ? { backgroundColor: "#00d4ff25", borderColor: "#00d4ff", color: "#00d4ff" }
-                      : { backgroundColor: "transparent", borderColor: "var(--border-glass)", color: "var(--text-muted)" }
-                  }
-                >
-                  {cat.label}
-                </button>
-              );
-            })}
+            {categories.map((cat) => (
+              <button
+                key={cat.name}
+                type="button"
+                onClick={() => {
+                  sfx.tap();
+                  setStore(toggleCategoryInStore(store, "woordrush", cat.name));
+                }}
+                className="px-3 py-1.5 rounded-full text-xs font-bold border cursor-pointer"
+                style={
+                  cat.enabled
+                    ? { backgroundColor: "#00d4ff25", borderColor: "#00d4ff", color: "#00d4ff" }
+                    : { backgroundColor: "transparent", borderColor: "var(--border-glass)", color: "var(--text-muted)", opacity: 0.55 }
+                }
+              >
+                {cat.name} ({cat.count})
+              </button>
+            ))}
           </div>
         </div>
-
-        <CustomContentAccordion
-          title="Eigen WoordRush-woorden"
-          placeholder="Bijv. Kaasfondue"
-          items={customWords}
-          accent="#00d4ff"
-          onAdd={(w) => {
-            const next = [...customWords, w];
-            setCustomWords(next);
-            saveCustomItems("woordrush", next);
-          }}
-          onRemove={(idx) => {
-            const next = customWords.filter((_, i) => i !== idx);
-            setCustomWords(next);
-            saveCustomItems("woordrush", next);
-          }}
-        />
       </div>
     );
   }
@@ -368,7 +375,9 @@ export const WoordRushGame: React.FC<{
               style={{ borderColor: i === activeTeamIdx ? t.color : "var(--border-glass)" }}
             >
               <div className="text-xs font-bold" style={{ color: t.color }}>{t.name}</div>
-              <div className="font-display text-2xl font-bold">{t.score} / {targetScore}</div>
+              <div className="font-display text-2xl font-bold">
+                {t.score} {targetScore > 0 ? `/ ${targetScore}` : "pt"}
+              </div>
             </div>
           ))}
         </div>
@@ -382,7 +391,7 @@ export const WoordRushGame: React.FC<{
           </span>
           <h2 className="font-display text-3xl font-bold">{activePlayer} is aan de beurt!</h2>
           <p className="text-sm" style={{ color: "var(--text-muted)" }}>
-            Omschrijf de 5 begrippen in {roundSeconds} seconden zonder het woord te noemen.
+            Omschrijf de 5 begrippen {roundSeconds > 0 ? `in ${roundSeconds} seconden` : "zonder tijdslimiet"} zonder het woord te noemen.
           </p>
           <TactileButton
             customBg={activeTeam.color}
@@ -393,6 +402,13 @@ export const WoordRushGame: React.FC<{
           >
             <Play className="w-5 h-5" /> Kaart Tonen!
           </TactileButton>
+          <button
+            type="button"
+            onClick={() => setPhase("end")}
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-rose-400 cursor-pointer pt-1"
+          >
+            <Square className="w-3.5 h-3.5" /> Stop spel & bekijk eindstand
+          </button>
         </div>
       </div>
     );
@@ -409,11 +425,11 @@ export const WoordRushGame: React.FC<{
           <div
             className="font-display text-3xl font-bold px-4 py-1 rounded-xl"
             style={{
-              backgroundColor: timeLeft <= 5 ? "rgba(255,61,110,0.22)" : "var(--bg-surface-raised)",
-              color: timeLeft <= 5 ? "#ff3d6e" : "#00d4ff"
+              backgroundColor: roundSeconds > 0 && timeLeft <= 5 ? "rgba(255,61,110,0.22)" : "var(--bg-surface-raised)",
+              color: roundSeconds > 0 && timeLeft <= 5 ? "#ff3d6e" : "#00d4ff"
             }}
           >
-            {timeLeft}s
+            {roundSeconds > 0 ? `${timeLeft}s` : "∞"}
           </div>
         </div>
 
@@ -447,7 +463,7 @@ export const WoordRushGame: React.FC<{
         </div>
 
         <TactileButton variant="coral" className="w-full py-3.5" onClick={() => finishTurn()}>
-          Beurt beëindigen
+          Beurt afronden →
         </TactileButton>
       </div>
     );
@@ -456,7 +472,9 @@ export const WoordRushGame: React.FC<{
   if (phase === "recap") {
     return (
       <div className="arcade-card p-6 text-center space-y-4">
-        <h2 className="font-display text-2xl font-bold">Tijd is om!</h2>
+        <h2 className="font-display text-2xl font-bold">
+          {roundSeconds > 0 ? "Tijd is om!" : "Beurt afgerond!"}
+        </h2>
         <p className="text-lg font-bold" style={{ color: activeTeam.color }}>
           {activeTeam.name}: {roundDelta >= 0 ? `+${roundDelta}` : roundDelta} punten
         </p>
@@ -464,13 +482,22 @@ export const WoordRushGame: React.FC<{
           {teams.map((t, i) => (
             <div key={i} className="flex justify-between px-4 py-2.5 rounded-xl" style={{ backgroundColor: "var(--bg-input)" }}>
               <span className="font-bold" style={{ color: t.color }}>{t.name}</span>
-              <span className="font-display font-bold">{t.score} / {targetScore}</span>
+              <span className="font-display font-bold">
+                {t.score} {targetScore > 0 ? `/ ${targetScore}` : "pt"}
+              </span>
             </div>
           ))}
         </div>
         <TactileButton variant="cyan" className="w-full py-4 text-lg" onClick={nextTeamOrEnd}>
           <SkipForward className="w-5 h-5" /> Volgende beurt
         </TactileButton>
+        <button
+          type="button"
+          onClick={() => setPhase("end")}
+          className="inline-flex items-center gap-1.5 text-xs font-bold text-rose-400 cursor-pointer"
+        >
+          <Square className="w-3.5 h-3.5" /> Stop spel & bekijk eindstand
+        </button>
       </div>
     );
   }
