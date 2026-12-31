@@ -62,6 +62,11 @@ export const GalgjeGame: React.FC<GalgjeGameProps> = ({
   const [secretWordInput, setSecretWordInput] = useState("");
   const [secretCatInput, setSecretCatInput] = useState("");
   const [onlineErr, setOnlineErr] = useState("");
+  const [selectError, setSelectError] = useState("");
+
+  useEffect(() => {
+    if (playMode === "online" && serverOnline && !room) onCreateOrEnsureRoom();
+  }, [playMode, serverOnline, room, onCreateOrEnsureRoom]);
 
   // Offline state
   const [offlineActive, setOfflineActive] = useState(false);
@@ -73,7 +78,7 @@ export const GalgjeGame: React.FC<GalgjeGameProps> = ({
   const [offlineCustomInput, setOfflineCustomInput] = useState("");
   const [offlineCustomCat, setOfflineCustomCat] = useState("");
 
-  const gs = room?.activeGame === "galgje" ? (room.gameState as any) : null;
+  const gs = room?.activeGame === "galgje" && room.gameState ? (room.gameState as any) : null;
   const poolCount = React.useMemo(
     () => getEffectivePool<GalgjeContentItem>("galgje", loadContentStore()).length,
     [contentVersion]
@@ -85,19 +90,28 @@ export const GalgjeGame: React.FC<GalgjeGameProps> = ({
     setOnlineErr("");
   }, [gs?.roundId, gs?.phase]);
 
-  const startOnline = () => {
+  const startOnline = React.useCallback(() => {
     if (!socket || !room) return;
+    setSelectError("");
     sfx.tap();
     haptics.medium();
     const customPool = getEffectivePool<GalgjeContentItem>("galgje", loadContentStore());
-    socket.emit("select_game", {
-      code: room.code,
-      game: "galgje",
-      options: { customWordMode, maxMistakes, maxRounds, customPool }
-    });
-  };
+    socket.emit(
+      "select_game",
+      {
+        code: room.code,
+        game: "galgje",
+        options: { customWordMode, maxMistakes, maxRounds, customPool }
+      },
+      (res: { ok?: boolean; reason?: string }) => {
+        if (res && res.ok === false) {
+          setSelectError(res.reason || "Kon spel niet starten.");
+        }
+      }
+    );
+  }, [socket, room, customWordMode, maxMistakes, maxRounds]);
 
-  const startOfflineRound = () => {
+  const startOfflineRound = React.useCallback(() => {
     sfx.tap();
     haptics.medium();
     setOfflineGuessed([]);
@@ -118,7 +132,7 @@ export const GalgjeGame: React.FC<GalgjeGameProps> = ({
       setOfflineSettingWord(false);
       setOfflineActive(true);
     }
-  };
+  }, [customWordMode]);
 
   useEffect(() => {
     if (playMode === "offline") {
@@ -147,7 +161,7 @@ export const GalgjeGame: React.FC<GalgjeGameProps> = ({
           customLip="#0f766e"
           customFg="#070914"
           className="w-full py-3.5 text-base"
-          disabled={!room || room.players.length < 2}
+          disabled={!serverOnline || !room || room.players.length < 2}
           onClick={startOnline}
         >
           <Play className="w-5 h-5" /> Start Online Galgje ({room?.players.length ?? 0}/2+)
@@ -184,7 +198,7 @@ export const GalgjeGame: React.FC<GalgjeGameProps> = ({
       setStickyBottom(null);
     }
     return () => setStickyBottom(null);
-  }, [playMode, offlineActive, gs, room?.code, room?.players.length, customWordMode, maxMistakes, maxRounds]);
+  }, [playMode, offlineActive, gs, room, serverOnline, socket, startOnline, startOfflineRound, customWordMode, maxMistakes, setStickyBottom]);
 
   // OFFLINE FLOW
   if (playMode === "offline" && offlineActive) {
@@ -367,6 +381,9 @@ export const GalgjeGame: React.FC<GalgjeGameProps> = ({
         )}
 
         <div className="arcade-card p-4 space-y-4">
+          {selectError && (
+            <p className="text-xs font-bold text-rose-400 text-center">{selectError}</p>
+          )}
           <div className="flex items-center justify-between gap-2">
             <h3 className="font-display font-bold text-base">Spelinstellingen</h3>
             <button

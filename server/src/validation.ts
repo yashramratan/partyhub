@@ -61,6 +61,7 @@ export function sanitizeCustomPool(
     }
     const obj: Record<string, any> = {};
     for (const [key, value] of Object.entries(item as Record<string, unknown>)) {
+      if (value === undefined || value === null) continue;
       const cleanKey = sanitizeString(key, 40);
       if (!cleanKey) continue;
       if (typeof value === "string") {

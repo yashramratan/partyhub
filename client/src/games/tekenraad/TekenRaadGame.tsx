@@ -62,8 +62,13 @@ export const TekenRaadGame: React.FC<TekenRaadGameProps> = ({
   const [guessText, setGuessText] = useState("");
   const [guessMsg, setGuessMsg] = useState("");
   const [showHostSecret, setShowHostSecret] = useState(true);
+  const [selectError, setSelectError] = useState("");
 
-  const gs = room?.activeGame === "tekenraad" ? (room.gameState as any) : null;
+  useEffect(() => {
+    if (serverOnline && !room) onCreateOrEnsureRoom();
+  }, [serverOnline, room, onCreateOrEnsureRoom]);
+
+  const gs = room?.activeGame === "tekenraad" && room.gameState ? (room.gameState as any) : null;
   const poolCount = React.useMemo(
     () => getEffectivePool("tekenraad", loadContentStore()).length,
     [contentVersion]
@@ -74,17 +79,28 @@ export const TekenRaadGame: React.FC<TekenRaadGameProps> = ({
     setGuessMsg("");
   }, [gs?.roundId, gs?.phase]);
 
-  const startOnline = () => {
+  const startOnline = React.useCallback(() => {
     if (!socket || !room) return;
+    setSelectError("");
     sfx.tap();
     haptics.medium();
     const customPool = getEffectivePool("tekenraad", loadContentStore());
-    socket.emit("select_game", {
-      code: room.code,
-      game: "tekenraad",
-      options: { mode, roundSeconds, allowHints, maxRounds, customPool }
-    });
-  };
+    socket.emit(
+      "select_game",
+      {
+        code: room.code,
+        game: "tekenraad",
+        options: { mode, roundSeconds, allowHints, maxRounds, customPool }
+      },
+      (res: { ok?: boolean; reason?: string }) => {
+        if (res && res.ok === false) {
+          setSelectError(res.reason || "Kon spel niet starten.");
+        }
+      }
+    );
+  }, [socket, room, mode, roundSeconds, allowHints, maxRounds]);
+
+  const minPlayers = mode === "fake_artist" ? 3 : 2;
 
   useEffect(() => {
     if (!gs) {
@@ -94,10 +110,10 @@ export const TekenRaadGame: React.FC<TekenRaadGameProps> = ({
           customLip="#0369a1"
           customFg="#ffffff"
           className="w-full py-3.5 text-base"
-          disabled={!room || room.players.length < 3}
+          disabled={!serverOnline || !room || room.players.length < minPlayers}
           onClick={startOnline}
         >
-          <Play className="w-5 h-5" /> Start Teken & Raad ({room?.players.length ?? 0}/3+)
+          <Play className="w-5 h-5" /> Start Teken & Raad ({room?.players.length ?? 0}/{minPlayers}+)
         </TactileButton>
       );
     } else if (gs.finished) {
@@ -131,7 +147,7 @@ export const TekenRaadGame: React.FC<TekenRaadGameProps> = ({
       setStickyBottom(null);
     }
     return () => setStickyBottom(null);
-  }, [gs, room?.code, room?.players.length, mode, roundSeconds, allowHints, maxRounds]);
+  }, [gs, room, serverOnline, socket, startOnline, minPlayers, mode, roundSeconds, allowHints, setStickyBottom]);
 
   if (!gs) {
     return (
@@ -170,6 +186,9 @@ export const TekenRaadGame: React.FC<TekenRaadGameProps> = ({
         )}
 
         <div className="arcade-card p-4 space-y-4">
+          {selectError && (
+            <p className="text-xs font-bold text-rose-400 text-center">{selectError}</p>
+          )}
           <div className="flex items-center justify-between gap-2">
             <h3 className="font-display font-bold text-base">Spelinstellingen</h3>
             <button

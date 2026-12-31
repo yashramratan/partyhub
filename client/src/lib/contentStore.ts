@@ -3,7 +3,6 @@ import headsupBuiltIn from "../content/headsup.json";
 import infiltrantBuiltIn from "../content/infiltrant.json";
 import mostlikelyBuiltIn from "../content/mostlikely.json";
 import pimpampetBuiltIn from "../content/pimpampet.json";
-import pubquizBuiltIn from "../content/pubquiz.json";
 import wavelengthBuiltIn from "../content/wavelength.json";
 import woordrushBuiltIn from "../content/woordrush.json";
 import tekenraadBuiltIn from "../content/tekenraad.json";
@@ -56,15 +55,6 @@ export interface MostLikelyContentItem {
   isCustom?: boolean;
 }
 
-export interface PubQuizContentItem {
-  id: string;
-  category: string;
-  question: string;
-  answer: string;
-  options?: string[];
-  isCustom?: boolean;
-}
-
 export interface WavelengthContentItem {
   id: string;
   theme: string;
@@ -103,7 +93,6 @@ export interface CustomItemsMap {
   infiltrant: InfiltrantContentItem[];
   blufquiz: BlufQuizContentItem[];
   mostlikely: MostLikelyContentItem[];
-  pubquiz: PubQuizContentItem[];
   wavelength: WavelengthContentItem[];
   tekenraad: TekenRaadContentItem[];
   schattingen: SchattingenContentItem[];
@@ -128,7 +117,6 @@ function emptyCustomItems(): CustomItemsMap {
     infiltrant: [],
     blufquiz: [],
     mostlikely: [],
-    pubquiz: [],
     wavelength: [],
     tekenraad: [],
     schattingen: [],
@@ -209,7 +197,6 @@ export function getBuiltInItems(gameId: "headsup"): HeadsUpContentItem[];
 export function getBuiltInItems(gameId: "infiltrant"): InfiltrantContentItem[];
 export function getBuiltInItems(gameId: "blufquiz"): BlufQuizContentItem[];
 export function getBuiltInItems(gameId: "mostlikely"): MostLikelyContentItem[];
-export function getBuiltInItems(gameId: "pubquiz"): PubQuizContentItem[];
 export function getBuiltInItems(gameId: "wavelength"): WavelengthContentItem[];
 export function getBuiltInItems(gameId: "tekenraad"): TekenRaadContentItem[];
 export function getBuiltInItems(gameId: "schattingen"): SchattingenContentItem[];
@@ -235,8 +222,6 @@ export function getBuiltInItems(gameId: GameId): unknown[] {
       return blufquizBuiltIn;
     case "mostlikely":
       return mostlikelyBuiltIn;
-    case "pubquiz":
-      return pubquizBuiltIn;
     case "wavelength":
       return wavelengthBuiltIn;
     case "tekenraad":

@@ -21,7 +21,6 @@ export type OnlineGameId =
   | "infiltrant"
   | "blufquiz"
   | "mostlikely"
-  | "pubquiz"
   | "wavelength"
   | "tekenraad"
   | "schattingen"

@@ -398,41 +398,6 @@ export const TvApp: React.FC = () => {
             );
           })()}
 
-          {!isFinished && room.activeGame === "pubquiz" && (() => {
-            const st = room.gameState as {
-              question: { category: string; question: string; options?: string[] };
-              activeBuzzerName: string | null;
-              revealedAnswer: string | null;
-            };
-            return (
-              <div style={{ width: "100%", display: "flex", flexDirection: "column", alignItems: "center" }}>
-                <span className="tv-badge" style={{ backgroundColor: "rgba(59,130,246,0.22)", color: "#60a5fa" }}>
-                  Pubquiz · {st.question.category}
-                </span>
-                <h2 className="tv-title">{st.question.question}</h2>
-                {st.question.options && (
-                  <div className="tv-options-grid">
-                    {st.question.options.map((opt) => (
-                      <div key={opt} className="tv-option-card">
-                        {opt}
-                      </div>
-                    ))}
-                  </div>
-                )}
-                {st.activeBuzzerName && (
-                  <div className="tv-buzzer-banner">
-                    <Zap size={30} style={{ marginRight: 10 }} /> {st.activeBuzzerName}
-                  </div>
-                )}
-                {st.revealedAnswer && (
-                  <div className="tv-answer-banner">
-                    {st.revealedAnswer}
-                  </div>
-                )}
-              </div>
-            );
-          })()}
-
           {!isFinished && room.activeGame === "wavelength" && (() => {
             const st = room.gameState as {
               mode: "group" | "1v1";
@@ -504,7 +469,7 @@ export const TvApp: React.FC = () => {
             );
           })()}
 
-          {room.activeGame === "tekenraad" && (() => {
+          {!isFinished && room.activeGame === "tekenraad" && Boolean(room.gameState) && (() => {
             const st = room.gameState as any;
             return (
               <div style={{ width: "100%" }}>
@@ -531,7 +496,7 @@ export const TvApp: React.FC = () => {
             );
           })()}
 
-          {room.activeGame === "schattingen" && (() => {
+          {!isFinished && room.activeGame === "schattingen" && Boolean(room.gameState) && (() => {
             const st = room.gameState as any;
             return (
               <div style={{ width: "100%" }}>
@@ -560,7 +525,7 @@ export const TvApp: React.FC = () => {
             );
           })()}
 
-          {room.activeGame === "mememaker" && (() => {
+          {!isFinished && room.activeGame === "mememaker" && Boolean(room.gameState) && (() => {
             const st = room.gameState as any;
             return (
               <div style={{ width: "100%" }}>
@@ -598,7 +563,7 @@ export const TvApp: React.FC = () => {
             );
           })()}
 
-          {room.activeGame === "galgje" && (() => {
+          {!isFinished && room.activeGame === "galgje" && Boolean(room.gameState) && (() => {
             const st = room.gameState as any;
             return (
               <div style={{ width: "100%" }}>

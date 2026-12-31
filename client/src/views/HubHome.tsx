@@ -15,8 +15,7 @@ import {
   Timer,
   Type,
   Users,
-  WifiOff,
-  Zap
+  WifiOff
 } from "lucide-react";
 import { GAMES_META, type GameId, type GameMeta } from "../lib/gamesMeta";
 import { sfx } from "../lib/audio";
@@ -45,8 +44,6 @@ function gameIcon(id: GameId) {
       return <MessageSquareQuote className="w-6 h-6" />;
     case "mostlikely":
       return <Flame className="w-6 h-6" />;
-    case "pubquiz":
-      return <Zap className="w-6 h-6" />;
     case "wavelength":
       return <Compass className="w-6 h-6" />;
     case "tekenraad":

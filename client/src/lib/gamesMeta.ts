@@ -5,7 +5,6 @@ export type GameId =
   | "infiltrant"
   | "blufquiz"
   | "mostlikely"
-  | "pubquiz"
   | "wavelength"
   | "tekenraad"
   | "schattingen"
@@ -134,17 +133,6 @@ export const GAMES_META: GameMeta[] = [
     accent: "#d946ef",
     isOnlineCapable: true,
     isOfflineCapable: true
-  },
-  {
-    id: "pubquiz",
-    title: "Pubquiz",
-    subtitle: "Snelle buzzer-rondes en meerkeuzevragen op de TV.",
-    modeTag: "Online · Eigen telefoon + TV",
-    filterGroup: "online",
-    playersLabel: "2+ spelers",
-    accent: "#eab308",
-    isOnlineCapable: true,
-    isOfflineCapable: false
   },
   {
     id: "wavelength",

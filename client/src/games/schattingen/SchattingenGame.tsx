@@ -47,6 +47,11 @@ export const SchattingenGame: React.FC<SchattingenGameProps> = ({
   const [playMode, setPlayMode] = useState<"online" | "offline">("online");
   const [maxRounds, setMaxRounds] = useState<number | null>(5);
   const [hostGuess, setHostGuess] = useState("");
+  const [selectError, setSelectError] = useState("");
+
+  useEffect(() => {
+    if (playMode === "online" && serverOnline && !room) onCreateOrEnsureRoom();
+  }, [playMode, serverOnline, room, onCreateOrEnsureRoom]);
 
   // Offline state
   const [offlinePlayers, setOfflinePlayers] = useState(["Speler 1", "Speler 2", "Speler 3"]);
@@ -56,7 +61,7 @@ export const SchattingenGame: React.FC<SchattingenGameProps> = ({
   const [offlineActive, setOfflineActive] = useState(false);
   const [offlineRevealed, setOfflineRevealed] = useState(false);
 
-  const gs = room?.activeGame === "schattingen" ? (room.gameState as any) : null;
+  const gs = room?.activeGame === "schattingen" && room.gameState ? (room.gameState as any) : null;
   const poolCount = React.useMemo(
     () => getEffectivePool<SchattingenContentItem>("schattingen", loadContentStore()).length,
     [contentVersion]
@@ -66,19 +71,28 @@ export const SchattingenGame: React.FC<SchattingenGameProps> = ({
     setHostGuess("");
   }, [gs?.roundId, gs?.phase]);
 
-  const startOnline = () => {
+  const startOnline = React.useCallback(() => {
     if (!socket || !room) return;
+    setSelectError("");
     sfx.tap();
     haptics.medium();
     const customPool = getEffectivePool<SchattingenContentItem>("schattingen", loadContentStore());
-    socket.emit("select_game", {
-      code: room.code,
-      game: "schattingen",
-      options: { maxRounds, customPool }
-    });
-  };
+    socket.emit(
+      "select_game",
+      {
+        code: room.code,
+        game: "schattingen",
+        options: { maxRounds, customPool }
+      },
+      (res: { ok?: boolean; reason?: string }) => {
+        if (res && res.ok === false) {
+          setSelectError(res.reason || "Kon spel niet starten.");
+        }
+      }
+    );
+  }, [socket, room, maxRounds]);
 
-  const startOffline = () => {
+  const startOffline = React.useCallback(() => {
     sfx.tap();
     haptics.medium();
     const pool = [...getEffectivePool<SchattingenContentItem>("schattingen", loadContentStore())].sort(
@@ -91,7 +105,7 @@ export const SchattingenGame: React.FC<SchattingenGameProps> = ({
     setOfflineIndex(0);
     setOfflineRevealed(false);
     setOfflineActive(true);
-  };
+  }, [offlinePlayers]);
 
   useEffect(() => {
     if (playMode === "offline") {
@@ -121,7 +135,7 @@ export const SchattingenGame: React.FC<SchattingenGameProps> = ({
           customLip="#4d7c0f"
           customFg="#070914"
           className="w-full py-3.5 text-base"
-          disabled={!room || room.players.length < 2}
+          disabled={!serverOnline || !room || room.players.length < 2}
           onClick={startOnline}
         >
           <Play className="w-5 h-5" /> Start Schattingen ({room?.players.length ?? 0}/2+)
@@ -158,7 +172,7 @@ export const SchattingenGame: React.FC<SchattingenGameProps> = ({
       setStickyBottom(null);
     }
     return () => setStickyBottom(null);
-  }, [playMode, offlineActive, offlinePlayers.length, gs, room?.code, room?.players.length, maxRounds]);
+  }, [playMode, offlineActive, offlinePlayers.length, gs, room, serverOnline, socket, startOnline, startOffline, setStickyBottom]);
 
   // OFFLINE FLOW
   if (playMode === "offline" && offlineActive) {
@@ -323,6 +337,9 @@ export const SchattingenGame: React.FC<SchattingenGameProps> = ({
         )}
 
         <div className="arcade-card p-4 space-y-4">
+          {selectError && (
+            <p className="text-xs font-bold text-rose-400 text-center">{selectError}</p>
+          )}
           <div className="flex items-center justify-between gap-2">
             <h3 className="font-display font-bold text-base">Spelinstellingen</h3>
             <button

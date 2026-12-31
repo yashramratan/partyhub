@@ -45,9 +45,14 @@ export const MemeMakerGame: React.FC<MemeMakerGameProps> = ({
   const [topText, setTopText] = useState("");
   const [bottomText, setBottomText] = useState("");
   const [uploadError, setUploadError] = useState("");
+  const [selectError, setSelectError] = useState("");
   const fileRef = useRef<HTMLInputElement | null>(null);
 
-  const gs = room?.activeGame === "mememaker" ? (room.gameState as any) : null;
+  useEffect(() => {
+    if (serverOnline && !room) onCreateOrEnsureRoom();
+  }, [serverOnline, room, onCreateOrEnsureRoom]);
+
+  const gs = room?.activeGame === "mememaker" && room.gameState ? (room.gameState as any) : null;
 
   useEffect(() => {
     setTopText("");
@@ -55,16 +60,25 @@ export const MemeMakerGame: React.FC<MemeMakerGameProps> = ({
     setUploadError("");
   }, [gs?.roundId, gs?.phase]);
 
-  const startOnline = () => {
+  const startOnline = React.useCallback(() => {
     if (!socket || !room) return;
+    setSelectError("");
     sfx.tap();
     haptics.medium();
-    socket.emit("select_game", {
-      code: room.code,
-      game: "mememaker",
-      options: { customPhotoMode, maxRounds }
-    });
-  };
+    socket.emit(
+      "select_game",
+      {
+        code: room.code,
+        game: "mememaker",
+        options: { customPhotoMode, maxRounds }
+      },
+      (res: { ok?: boolean; reason?: string }) => {
+        if (res && res.ok === false) {
+          setSelectError(res.reason || "Kon spel niet starten.");
+        }
+      }
+    );
+  }, [socket, room, customPhotoMode, maxRounds]);
 
   useEffect(() => {
     if (!gs) {
@@ -74,10 +88,10 @@ export const MemeMakerGame: React.FC<MemeMakerGameProps> = ({
           customLip="#be123c"
           customFg="#ffffff"
           className="w-full py-3.5 text-base"
-          disabled={!room || room.players.length < 3}
+          disabled={!serverOnline || !room || room.players.length < 2}
           onClick={startOnline}
         >
-          <Play className="w-5 h-5" /> Start Meme Maker ({room?.players.length ?? 0}/3+)
+          <Play className="w-5 h-5" /> Start Meme Maker ({room?.players.length ?? 0}/2+)
         </TactileButton>
       );
     } else if (gs.finished) {
@@ -111,7 +125,7 @@ export const MemeMakerGame: React.FC<MemeMakerGameProps> = ({
       setStickyBottom(null);
     }
     return () => setStickyBottom(null);
-  }, [gs, room?.code, room?.players.length, customPhotoMode, maxRounds]);
+  }, [gs, room, serverOnline, socket, startOnline, customPhotoMode, setStickyBottom]);
 
   const handlePhotoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -167,6 +181,9 @@ export const MemeMakerGame: React.FC<MemeMakerGameProps> = ({
         )}
 
         <div className="arcade-card p-4 space-y-4">
+          {selectError && (
+            <p className="text-xs font-bold text-rose-400 text-center">{selectError}</p>
+          )}
           <h3 className="font-display font-bold text-base">Spelinstellingen</h3>
           <div>
             <label className="text-xs font-bold block mb-1.5" style={{ color: "var(--text-muted)" }}>

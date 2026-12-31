@@ -524,69 +524,6 @@ export const PlayApp: React.FC<PlayAppProps> = ({ serverUrlOverride, onBackToHub
           );
         })()}
 
-        {/* Pubquiz */}
-        {room.activeGame === "pubquiz" && (() => {
-          const st = room.gameState as {
-            roundId: number;
-            mode: "buzzer" | "mc";
-            phase: "question" | "reveal";
-            question: { question: string; options?: string[] };
-            buzzersOpen: boolean;
-            activeBuzzerPlayerId: string | null;
-            activeBuzzerName: string | null;
-            lockedOutPlayerIds: string[];
-            answeredPlayerIds: string[];
-            revealedAnswer: string | null;
-          };
-          const answered = playerId ? st.answeredPlayerIds.includes(playerId) : false;
-
-          return (
-            <div className="arcade-card p-5 space-y-4 text-center">
-              <p className="font-display text-lg font-bold">{st.question.question}</p>
-              {st.phase === "question" ? (
-                st.mode === "buzzer" ? (
-                  <TactileButton
-                    variant="coral"
-                    className="w-full py-6 text-2xl"
-                    disabled={!st.buzzersOpen || (playerId ? st.lockedOutPlayerIds.includes(playerId) : false)}
-                    onClick={() => {
-                      sfx.buzzer();
-                      haptics.medium();
-                      socket?.emit("pq_buzz", { code: room.code, playerId, roundId: st.roundId });
-                    }}
-                  >
-                    <Zap className="w-6 h-6" />
-                    {st.activeBuzzerPlayerId === playerId
-                      ? "JIJ HEBT GEBUZZED!"
-                      : st.activeBuzzerName
-                      ? `${st.activeBuzzerName} was sneller`
-                      : "BUZZ!"}
-                  </TactileButton>
-                ) : answered ? (
-                  <p className="text-sm font-bold text-emerald-400">Antwoord verstuurd!</p>
-                ) : (
-                  <div className="space-y-2">
-                    {(st.question.options ?? []).map((opt) => (
-                      <TactileButton
-                        key={opt}
-                        variant="neutral"
-                        className="w-full"
-                        onClick={() => socket?.emit("pq_mc_answer", { code: room.code, playerId, option: opt })}
-                      >
-                        {opt}
-                      </TactileButton>
-                    ))}
-                  </div>
-                )
-              ) : (
-                <p className="font-display text-xl font-bold text-emerald-400">
-                  Antwoord: {st.revealedAnswer}
-                </p>
-              )}
-            </div>
-          );
-        })()}
-
         {/* Wavelength */}
         {room.activeGame === "wavelength" && (() => {
           const st = room.gameState as {
@@ -714,8 +651,16 @@ export const PlayApp: React.FC<PlayAppProps> = ({ serverUrlOverride, onBackToHub
         })()}
 
         {/* Teken & Raad */}
-        {room.activeGame === "tekenraad" && (() => {
+        {room.activeGame === "tekenraad" && Boolean(room.gameState) && (() => {
           const st = room.gameState as any;
+          if (st.finished) {
+            return (
+              <div className="arcade-card p-6 text-center space-y-2">
+                <p className="font-display font-bold text-xl text-sky-400">Spel afgelopen!</p>
+                <p className="text-sm" style={{ color: "var(--text-muted)" }}>Bekijk de eindstand op de TV.</p>
+              </div>
+            );
+          }
           const trSec = secret?.game === "tekenraad" ? (secret.data as any) : null;
           const isDrawer =
             Boolean(playerId) &&
@@ -847,8 +792,16 @@ export const PlayApp: React.FC<PlayAppProps> = ({ serverUrlOverride, onBackToHub
         })()}
 
         {/* Schattingen */}
-        {room.activeGame === "schattingen" && (() => {
+        {room.activeGame === "schattingen" && Boolean(room.gameState) && (() => {
           const st = room.gameState as any;
+          if (st.finished) {
+            return (
+              <div className="arcade-card p-6 text-center space-y-2">
+                <p className="font-display font-bold text-xl text-lime-400">Spel afgelopen!</p>
+                <p className="text-sm" style={{ color: "var(--text-muted)" }}>Bekijk de eindstand op de TV.</p>
+              </div>
+            );
+          }
           const submitted =
             Boolean(playerId) && Array.isArray(st.submittedPlayerIds) && st.submittedPlayerIds.includes(playerId);
           return (
@@ -894,8 +847,16 @@ export const PlayApp: React.FC<PlayAppProps> = ({ serverUrlOverride, onBackToHub
         })()}
 
         {/* Meme Maker */}
-        {room.activeGame === "mememaker" && (() => {
+        {room.activeGame === "mememaker" && Boolean(room.gameState) && (() => {
           const st = room.gameState as any;
+          if (st.finished) {
+            return (
+              <div className="arcade-card p-6 text-center space-y-2">
+                <p className="font-display font-bold text-xl text-rose-400">Spel afgelopen!</p>
+                <p className="text-sm" style={{ color: "var(--text-muted)" }}>Bekijk de eindstand op de TV.</p>
+              </div>
+            );
+          }
           const submitted =
             Boolean(playerId) && Array.isArray(st.submittedPlayerIds) && st.submittedPlayerIds.includes(playerId);
           const voted =
@@ -1030,8 +991,16 @@ export const PlayApp: React.FC<PlayAppProps> = ({ serverUrlOverride, onBackToHub
         })()}
 
         {/* Galgje */}
-        {room.activeGame === "galgje" && (() => {
+        {room.activeGame === "galgje" && Boolean(room.gameState) && (() => {
           const st = room.gameState as any;
+          if (st.finished) {
+            return (
+              <div className="arcade-card p-6 text-center space-y-2">
+                <p className="font-display font-bold text-xl text-teal-400">Spel afgelopen!</p>
+                <p className="text-sm" style={{ color: "var(--text-muted)" }}>Bekijk de eindstand op de TV.</p>
+              </div>
+            );
+          }
           const isSetter = Boolean(playerId) && st.wordSetterId === playerId;
           const isTurn = Boolean(playerId) && st.currentTurnPlayerId === playerId;
 

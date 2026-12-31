@@ -34,14 +34,6 @@ import {
   startPimPamPetSpin
 } from "./engines/pimPamPetOnline.js";
 import {
-  handlePubQuizBuzz,
-  initPubQuiz,
-  judgePubQuizBuzzer,
-  revealPubQuiz,
-  submitPubQuizMcAnswer,
-  type PubQuizMode
-} from "./engines/pubquizEngine.js";
-import {
   forceAdvanceWavelength,
   getWavelengthTarget,
   initWavelength,
@@ -434,15 +426,6 @@ io.on("connection", (socket) => {
           rooms.switchGame(room, "mostlikely");
           initMostLikely(room, true, maxRounds);
           break;
-        case "pubquiz":
-          rooms.switchGame(room, "pubquiz");
-          initPubQuiz(room, {
-            mode: opts.mode as PubQuizMode | undefined,
-            categoryFilter: opts.categoryFilter as string | undefined,
-            maxRounds,
-            resetRound: true
-          });
-          break;
         case "wavelength":
           rooms.switchGame(room, "wavelength");
           initWavelength(room, {
@@ -621,46 +604,6 @@ io.on("connection", (socket) => {
     initMostLikely(room, false);
     broadcastRoom(room);
   });
-
-  // --- Pubquiz Events ---
-  socket.on("pq_buzz", (payload: { code?: string; playerId?: string; roundId?: number }) => {
-    const room = rooms.getRoom(payload?.code ?? "");
-    if (!room || !payload?.playerId || typeof payload.roundId !== "number") return;
-    const res = handlePubQuizBuzz(room, payload.playerId, payload.roundId);
-    if (res.accepted) broadcastRoom(room);
-  });
-
-  socket.on("pq_judge", (payload: { code?: string; correct?: boolean }) => {
-    const room = rooms.getRoom(payload?.code ?? "");
-    if (!room || room.hostSocketId !== socket.id) return;
-    if (judgePubQuizBuzzer(room, Boolean(payload.correct))) broadcastRoom(room);
-  });
-
-  socket.on("pq_mc_answer", (payload: { code?: string; playerId?: string; option?: string }) => {
-    const room = rooms.getRoom(payload?.code ?? "");
-    if (!room || !payload?.playerId || !payload?.option) return;
-    if (submitPubQuizMcAnswer(room, payload.playerId, payload.option)) broadcastRoom(room);
-  });
-
-  socket.on("pq_reveal", (payload: { code?: string }) => {
-    const room = rooms.getRoom(payload?.code ?? "");
-    if (!room || room.hostSocketId !== socket.id) return;
-    if (revealPubQuiz(room)) broadcastRoom(room);
-  });
-
-  socket.on(
-    "pq_next",
-    (payload: { code?: string; mode?: PubQuizMode; categoryFilter?: string }) => {
-      const room = rooms.getRoom(payload?.code ?? "");
-      if (!room || room.hostSocketId !== socket.id) return;
-      initPubQuiz(room, {
-        mode: payload.mode,
-        categoryFilter: payload.categoryFilter,
-        resetRound: false
-      });
-      broadcastRoom(room);
-    }
-  );
 
   // --- Wavelength Events ---
   socket.on("wl_hint", (payload: { code?: string; playerId?: string; hint?: string }) => {

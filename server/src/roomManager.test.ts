@@ -4,7 +4,6 @@ import { initBlufQuiz, submitBlufLie, startBlufVoting, submitBlufVote } from "./
 import { getInfiltrantSecretForPlayer, initInfiltrant, startInfiltrantVoting, submitInfiltrantVote } from "./engines/infiltrantEngine.js";
 import { initMostLikely, submitMostLikelyVote } from "./engines/mostLikelyEngine.js";
 import { completePimPamPetSpin, handlePimPamPetBuzz, initPimPamPet, startPimPamPetSpin } from "./engines/pimPamPetOnline.js";
-import { initPubQuiz, submitPubQuizMcAnswer } from "./engines/pubquizEngine.js";
 import {
   forceAdvanceWavelength,
   getWavelengthTarget,
@@ -102,13 +101,7 @@ test("host player participates in all 6 online game engines", () => {
   const mlState = submitMostLikelyVote(room, hostId, hostId);
   assert.ok(mlState?.votedPlayerIds.includes(hostId));
 
-  // 4. Pubquiz (MC)
-  const pqState = initPubQuiz(room, { mode: "mc", resetRound: true });
-  const opt = pqState.question.options?.[0] ?? "A";
-  const pqAfter = submitPubQuizMcAnswer(room, hostId, opt);
-  assert.ok(pqAfter?.answeredPlayerIds.includes(hostId));
-
-  // 5. Pim Pam Pet Online
+  // 4. Pim Pam Pet Online
   const pppInit = initPimPamPet(room);
   startPimPamPetSpin(room);
   completePimPamPetSpin(room);

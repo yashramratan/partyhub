@@ -11,7 +11,6 @@ import { HeadsUpGame } from "./games/headsup/HeadsUpGame";
 import { InfiltrantGame } from "./games/infiltrant/InfiltrantGame";
 import { MostLikelyGame } from "./games/mostlikely/MostLikelyGame";
 import { PimPamPetGame } from "./games/pimpampet/PimPamPetGame";
-import { PubQuizGame } from "./games/pubquiz/PubQuizGame";
 import { WavelengthGame } from "./games/wavelength/WavelengthGame";
 import { WoordRushGame } from "./games/woordrush/WoordRushGame";
 import { TekenRaadGame } from "./games/tekenraad/TekenRaadGame";
@@ -545,24 +544,6 @@ const HostHubApp: React.FC = () => {
           onToggleHostPlaying={handleToggleHostPlaying}
           contentVersion={contentVersion}
           onOpenLists={() => openListsFor("mostlikely")}
-          setStickyBottom={setStickyBottom}
-        />
-      )}
-
-      {activeView === "pubquiz" && (
-        <PubQuizGame
-          socket={socket}
-          room={room}
-          serverUrl={settings.serverUrl}
-          serverOnline={serverOnline}
-          onCreateOrEnsureRoom={ensureRoom}
-          onKickPlayer={kickPlayer}
-          hostPlayerId={hostPlayerId}
-          hostName={settings.hostName}
-          onHostNameChange={handleHostNameChange}
-          onToggleHostPlaying={handleToggleHostPlaying}
-          contentVersion={contentVersion}
-          onOpenLists={() => openListsFor("pubquiz")}
           setStickyBottom={setStickyBottom}
         />
       )}

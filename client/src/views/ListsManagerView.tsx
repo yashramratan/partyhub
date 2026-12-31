@@ -178,18 +178,6 @@ export const ListsManagerView: React.FC<ListsManagerViewProps> = ({
     } else if (selectedGame === "mostlikely") {
       if (!fieldA.trim()) return;
       payload = { prompt: fieldA.trim(), category: cat };
-    } else if (selectedGame === "pubquiz") {
-      if (!fieldA.trim() || !fieldB.trim()) return;
-      const opts = fieldC
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean);
-      payload = {
-        question: fieldA.trim(),
-        answer: fieldB.trim(),
-        options: opts.length >= 2 ? opts : undefined,
-        category: cat
-      };
     } else if (selectedGame === "wavelength") {
       if (!fieldA.trim() || !fieldB.trim()) return;
       payload = {
@@ -233,10 +221,6 @@ export const ListsManagerView: React.FC<ListsManagerViewProps> = ({
       setFieldB(String(it.realAnswer ?? ""));
     } else if (selectedGame === "mostlikely") {
       setFieldA(String(it.prompt ?? ""));
-    } else if (selectedGame === "pubquiz") {
-      setFieldA(String(it.question ?? ""));
-      setFieldB(String(it.answer ?? ""));
-      setFieldC(Array.isArray(it.options) ? it.options.join(", ") : "");
     } else if (selectedGame === "wavelength") {
       setFieldA(String(it.left ?? ""));
       setFieldB(String(it.right ?? ""));
@@ -260,8 +244,6 @@ export const ListsManagerView: React.FC<ListsManagerViewProps> = ({
         return `${it.prompt} → ${it.realAnswer}`;
       case "mostlikely":
         return String(it.prompt ?? "");
-      case "pubquiz":
-        return `${it.question} → ${it.answer}`;
       case "wavelength":
         return `${it.left} ↔ ${it.right}`;
       case "mememaker":
@@ -423,8 +405,6 @@ export const ListsManagerView: React.FC<ListsManagerViewProps> = ({
               ? "Geheime locatie / woord (bijv. Sauna)"
               : selectedGame === "blufquiz"
               ? "Trivia-stelling met ___"
-              : selectedGame === "pubquiz"
-              ? "Vraag"
               : selectedGame === "schattingen"
               ? "Schattingsvraag (bijv. In welk jaar...)"
               : selectedGame === "pimpampet"
@@ -437,7 +417,7 @@ export const ListsManagerView: React.FC<ListsManagerViewProps> = ({
           style={{ backgroundColor: "var(--bg-input)", borderColor: "var(--border-glass)" }}
         />
 
-        {(selectedGame === "infiltrant" || selectedGame === "blufquiz" || selectedGame === "pubquiz" || selectedGame === "wavelength" || selectedGame === "schattingen") && (
+        {(selectedGame === "infiltrant" || selectedGame === "blufquiz" || selectedGame === "wavelength" || selectedGame === "schattingen") && (
           <input
             type={selectedGame === "schattingen" ? "number" : "text"}
             value={fieldB}
@@ -449,25 +429,19 @@ export const ListsManagerView: React.FC<ListsManagerViewProps> = ({
                 ? "Undercover-woord (bijv. Stoombad)"
                 : selectedGame === "blufquiz"
                 ? "Echte antwoord"
-                : selectedGame === "schattingen"
-                ? "Juiste getal (bijv. 2013)"
-                : "Juiste antwoord"
+                : "Juiste getal (bijv. 2013)"
             }
             className="w-full px-3 py-2 rounded-xl border text-sm font-bold outline-none"
             style={{ backgroundColor: "var(--bg-input)", borderColor: "var(--border-glass)" }}
           />
         )}
 
-        {(selectedGame === "pubquiz" || selectedGame === "schattingen") && (
+        {selectedGame === "schattingen" && (
           <input
             type="text"
             value={fieldC}
             onChange={(e) => setFieldC(e.target.value)}
-            placeholder={
-              selectedGame === "schattingen"
-                ? "Eenheid (optioneel, bijv. meter, km/u, jaar)"
-                : "Meerkeuze-opties (komma-gescheiden, optioneel)"
-            }
+            placeholder="Eenheid (optioneel, bijv. meter, km/u, jaar)"
             className="w-full px-3 py-2 rounded-xl border text-xs font-bold outline-none"
             style={{ backgroundColor: "var(--bg-input)", borderColor: "var(--border-glass)" }}
           />

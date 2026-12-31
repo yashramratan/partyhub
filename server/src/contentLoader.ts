@@ -43,14 +43,6 @@ export interface MostLikelyItem {
   category: string;
 }
 
-export interface PubQuizItem {
-  id: string;
-  category: string;
-  question: string;
-  answer: string;
-  options?: string[];
-}
-
 export interface WavelengthItem {
   id: string;
   theme: string;
@@ -83,7 +75,6 @@ export const CONTENT = {
   infiltrant: loadJson<InfiltrantItem[]>("infiltrant.json"),
   blufquiz: loadJson<BlufQuizItem[]>("blufquiz.json"),
   mostlikely: loadJson<MostLikelyItem[]>("mostlikely.json"),
-  pubquiz: loadJson<PubQuizItem[]>("pubquiz.json"),
   wavelength: loadJson<WavelengthItem[]>("wavelength.json"),
   tekenraad: loadJson<TekenRaadItem[]>("tekenraad.json"),
   schattingen: loadJson<SchattingenItem[]>("schattingen.json"),
