@@ -5,7 +5,11 @@ export type OnlineGameId =
   | "blufquiz"
   | "mostlikely"
   | "pubquiz"
-  | "wavelength";
+  | "wavelength"
+  | "tekenraad"
+  | "schattingen"
+  | "mememaker"
+  | "galgje";
 
 export interface RoomPlayer {
   id: string;

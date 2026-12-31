@@ -14,6 +14,10 @@ import { PimPamPetGame } from "./games/pimpampet/PimPamPetGame";
 import { PubQuizGame } from "./games/pubquiz/PubQuizGame";
 import { WavelengthGame } from "./games/wavelength/WavelengthGame";
 import { WoordRushGame } from "./games/woordrush/WoordRushGame";
+import { TekenRaadGame } from "./games/tekenraad/TekenRaadGame";
+import { SchattingenGame } from "./games/schattingen/SchattingenGame";
+import { MemeMakerGame } from "./games/mememaker/MemeMakerGame";
+import { GalgjeGame } from "./games/galgje/GalgjeGame";
 import { sfx } from "./lib/audio";
 import { usePartyCast } from "./lib/cast";
 import { GAMES_META, type GameId } from "./lib/gamesMeta";
@@ -69,7 +73,7 @@ export function App() {
 
 const HostHubApp: React.FC = () => {
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
-  const [activeView, setActiveView] = useState<"home" | "settings" | "lists" | GameId>("home");
+  const [activeView, setActiveView] = useState<"home" | "settings" | "lists" | "join" | GameId>("home");
   const [listsInitialGame, setListsInitialGame] = useState<GameId>("woordrush");
   const [listsReturnGame, setListsReturnGame] = useState<GameId | null>(null);
   const [contentVersion, setContentVersion] = useState(0);
@@ -301,7 +305,7 @@ const HostHubApp: React.FC = () => {
       }
       if (activeView === "home") {
         CapApp.exitApp();
-      } else if (activeView === "settings" || activeView === "lists") {
+      } else if (activeView === "settings" || activeView === "lists" || activeView === "join") {
         goBack();
       } else {
         setConfirmExitOpen(true);
@@ -320,7 +324,7 @@ const HostHubApp: React.FC = () => {
   }, [activeView, confirmExitOpen, goBack]);
 
   const castButton =
-    cast.isNative && (activeMeta?.isOnline || Boolean(room)) ? (
+    cast.isNative && (activeMeta?.isOnlineCapable || Boolean(room)) ? (
       <button
         type="button"
         aria-label="Cast naar TV"
@@ -355,19 +359,30 @@ const HostHubApp: React.FC = () => {
     setActiveView("lists");
   };
 
+  if (activeView === "join") {
+    return (
+      <PlayApp
+        serverUrlOverride={settings.serverUrl}
+        onBackToHub={() => setActiveView("home")}
+      />
+    );
+  }
+
   return (
     <ArcadeShell
       title={shellTitle}
-      subtitle={activeView === "home" ? "Jouw Arcade Partygame Hub" : activeMeta?.badge}
+      subtitle={activeView === "home" ? "Jouw Arcade Partygame Hub" : activeMeta?.modeTag}
       accent={activeMeta?.accent}
       onBack={activeView !== "home" ? goBack : undefined}
+      onOpenSettings={activeView === "home" ? () => setActiveView("settings") : undefined}
+      wide={activeView === "home"}
       soundEnabled={settings.soundEnabled}
       onToggleSound={() => updateSettings({ ...settings, soundEnabled: !settings.soundEnabled })}
       theme={settings.theme}
       onToggleTheme={() =>
         updateSettings({ ...settings, theme: settings.theme === "dark" ? "light" : "dark" })
       }
-      serverOnline={activeView === "home" || activeMeta?.isOnline ? serverOnline : undefined}
+      serverOnline={activeView === "home" || activeMeta?.isOnlineCapable ? serverOnline : undefined}
       rightSlot={castButton}
       stickyBottom={stickyBottom}
     >
@@ -424,8 +439,8 @@ const HostHubApp: React.FC = () => {
         <HubHome
           serverOnline={serverOnline}
           onSelectGame={(id) => setActiveView(id)}
-          onOpenSettings={() => setActiveView("settings")}
           onOpenLists={() => openListsFor("woordrush", false)}
+          onJoinRoom={() => setActiveView("join")}
         />
       )}
 
@@ -567,6 +582,77 @@ const HostHubApp: React.FC = () => {
           onToggleHostPlaying={handleToggleHostPlaying}
           contentVersion={contentVersion}
           onOpenLists={() => openListsFor("wavelength")}
+          setStickyBottom={setStickyBottom}
+        />
+      )}
+
+      {activeView === "tekenraad" && (
+        <TekenRaadGame
+          socket={socket}
+          room={room}
+          serverUrl={settings.serverUrl}
+          serverOnline={serverOnline}
+          onCreateOrEnsureRoom={ensureRoom}
+          onKickPlayer={kickPlayer}
+          hostPlayerId={hostPlayerId}
+          hostSecret={hostSecret}
+          hostName={settings.hostName}
+          onHostNameChange={handleHostNameChange}
+          onToggleHostPlaying={handleToggleHostPlaying}
+          contentVersion={contentVersion}
+          onOpenLists={() => openListsFor("tekenraad")}
+          setStickyBottom={setStickyBottom}
+        />
+      )}
+
+      {activeView === "schattingen" && (
+        <SchattingenGame
+          socket={socket}
+          room={room}
+          serverUrl={settings.serverUrl}
+          serverOnline={serverOnline}
+          onCreateOrEnsureRoom={ensureRoom}
+          onKickPlayer={kickPlayer}
+          hostPlayerId={hostPlayerId}
+          hostName={settings.hostName}
+          onHostNameChange={handleHostNameChange}
+          onToggleHostPlaying={handleToggleHostPlaying}
+          contentVersion={contentVersion}
+          onOpenLists={() => openListsFor("schattingen")}
+          setStickyBottom={setStickyBottom}
+        />
+      )}
+
+      {activeView === "mememaker" && (
+        <MemeMakerGame
+          socket={socket}
+          room={room}
+          serverUrl={settings.serverUrl}
+          serverOnline={serverOnline}
+          onCreateOrEnsureRoom={ensureRoom}
+          onKickPlayer={kickPlayer}
+          hostPlayerId={hostPlayerId}
+          hostName={settings.hostName}
+          onHostNameChange={handleHostNameChange}
+          onToggleHostPlaying={handleToggleHostPlaying}
+          setStickyBottom={setStickyBottom}
+        />
+      )}
+
+      {activeView === "galgje" && (
+        <GalgjeGame
+          socket={socket}
+          room={room}
+          serverUrl={settings.serverUrl}
+          serverOnline={serverOnline}
+          onCreateOrEnsureRoom={ensureRoom}
+          onKickPlayer={kickPlayer}
+          hostPlayerId={hostPlayerId}
+          hostName={settings.hostName}
+          onHostNameChange={handleHostNameChange}
+          onToggleHostPlaying={handleToggleHostPlaying}
+          contentVersion={contentVersion}
+          onOpenLists={() => openListsFor("galgje")}
           setStickyBottom={setStickyBottom}
         />
       )}

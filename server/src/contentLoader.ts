@@ -58,13 +58,36 @@ export interface WavelengthItem {
   right: string;
 }
 
+export interface TekenRaadItem {
+  id: string;
+  word: string;
+  category: string;
+}
+
+export interface SchattingenItem {
+  id: string;
+  question: string;
+  answer: number;
+  unit?: string;
+  category: string;
+}
+
+export interface GalgjeItem {
+  id: string;
+  word: string;
+  category: string;
+}
+
 export const CONTENT = {
   pimpampet: loadJson<PimPamPetItem[]>("pimpampet.json"),
   infiltrant: loadJson<InfiltrantItem[]>("infiltrant.json"),
   blufquiz: loadJson<BlufQuizItem[]>("blufquiz.json"),
   mostlikely: loadJson<MostLikelyItem[]>("mostlikely.json"),
   pubquiz: loadJson<PubQuizItem[]>("pubquiz.json"),
-  wavelength: loadJson<WavelengthItem[]>("wavelength.json")
+  wavelength: loadJson<WavelengthItem[]>("wavelength.json"),
+  tekenraad: loadJson<TekenRaadItem[]>("tekenraad.json"),
+  schattingen: loadJson<SchattingenItem[]>("schattingen.json"),
+  galgje: loadJson<GalgjeItem[]>("galgje.json")
 };
 
 export function pickRandom<T>(items: T[], excludeIds: Set<string> = new Set()): T {

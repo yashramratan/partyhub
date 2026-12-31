@@ -1,5 +1,5 @@
 import React from "react";
-import { ArrowLeft, Moon, Sun, Volume2, VolumeX, Wifi, WifiOff } from "lucide-react";
+import { ArrowLeft, Moon, Settings, Sun, Volume2, VolumeX, Wifi, WifiOff } from "lucide-react";
 import { sfx } from "../lib/audio";
 import { haptics } from "../lib/haptics";
 
@@ -8,6 +8,8 @@ interface ArcadeShellProps {
   subtitle?: string;
   accent?: string;
   onBack?: () => void;
+  onOpenSettings?: () => void;
+  wide?: boolean;
   soundEnabled: boolean;
   onToggleSound: () => void;
   theme: "dark" | "light";
@@ -23,6 +25,8 @@ export const ArcadeShell: React.FC<ArcadeShellProps> = ({
   subtitle,
   accent,
   onBack,
+  onOpenSettings,
+  wide = false,
   soundEnabled,
   onToggleSound,
   theme,
@@ -41,7 +45,7 @@ export const ArcadeShell: React.FC<ArcadeShellProps> = ({
           borderColor: "var(--border-glass)"
         }}
       >
-        <div className="max-w-2xl mx-auto flex items-center justify-between gap-2">
+        <div className={`${wide ? "max-w-4xl" : "max-w-2xl"} mx-auto flex items-center justify-between gap-2`}>
           <div className="flex items-center gap-3 min-w-0">
             {onBack && (
               <button
@@ -133,12 +137,30 @@ export const ArcadeShell: React.FC<ArcadeShellProps> = ({
             >
               {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
+            {onOpenSettings && (
+              <button
+                type="button"
+                aria-label="Instellingen"
+                onClick={() => {
+                  sfx.tap();
+                  haptics.light();
+                  onOpenSettings();
+                }}
+                className="w-10 h-10 rounded-xl flex items-center justify-center border cursor-pointer active:scale-95 transition-transform"
+                style={{
+                  backgroundColor: "var(--bg-card)",
+                  borderColor: "var(--border-glass)"
+                }}
+              >
+                <Settings className="w-4 h-4" />
+              </button>
+            )}
           </div>
         </div>
       </header>
 
       <main
-        className={`flex-1 w-full max-w-2xl mx-auto px-4 pt-4 ${
+        className={`flex-1 w-full ${wide ? "max-w-4xl" : "max-w-2xl"} mx-auto px-4 pt-4 ${
           stickyBottom ? "pb-32" : "pb-10 safe-bottom"
         }`}
       >

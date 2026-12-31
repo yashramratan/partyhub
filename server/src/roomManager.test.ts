@@ -15,6 +15,30 @@ import {
 } from "./engines/wavelengthEngine.js";
 import { IpRateLimiter } from "./rateLimiter.js";
 import { RoomManager } from "./roomManager.js";
+import {
+  sanitizeCustomPool,
+  sanitizeImageDataUrl,
+  sanitizeString,
+  sanitizeStroke
+} from "./validation.js";
+import {
+  addDrawStroke,
+  getTekenRaadSecretForPlayer,
+  initTekenRaad,
+  submitFakeArtistVote,
+  submitSkribblGuess
+} from "./engines/tekenRaadEngine.js";
+import { initSchattingen, revealSchattingen, submitSchatting } from "./engines/schattingenEngine.js";
+import {
+  initMemeMaker,
+  submitMemeCaption,
+  voteMemeCaption
+} from "./engines/memeMakerEngine.js";
+import {
+  guessGalgjeLetter,
+  initGalgje,
+  setCustomGalgjeWord
+} from "./engines/galgjeEngine.js";
 
 test("host can join, rename, and leave room.players without duplicating", () => {
   const manager = new RoomManager();
@@ -188,4 +212,128 @@ test("IpRateLimiter allows 20 attempts per minute and blocks 21st", () => {
   assert.equal(limiter.allow("5.6.7.8", t0 + 500), true);
   // After 60s window expires, 1.2.3.4 is allowed again
   assert.equal(limiter.allow("1.2.3.4", t0 + 61_000), true);
+});
+
+test("validation enforces 120-char limit, 300-item customPool cap, and rejects bad types", () => {
+  const longStr = "a".repeat(200);
+  assert.equal(sanitizeString(longStr).length, 120);
+  assert.equal(sanitizeString(12345 as unknown), "");
+
+  // Reject non-array
+  assert.equal(sanitizeCustomPool("not-an-array").ok, false);
+  // Reject invalid nested element types
+  assert.equal(sanitizeCustomPool([{ word: 123, nested: { bad: true } }]).ok, false);
+  assert.equal(sanitizeCustomPool([null]).ok, false);
+
+  // Cap at 300 items and truncate strings to 120
+  const bigPool = Array.from({ length: 350 }, (_, i) => ({
+    id: `c${i}`,
+    word: "x".repeat(150),
+    category: "Test"
+  }));
+  const valid = sanitizeCustomPool(bigPool);
+  assert.equal(valid.ok, true);
+  if (valid.ok) {
+    assert.equal(valid.items.length, 300);
+    assert.equal(valid.items[0].word.length, 120);
+  }
+
+  // Stroke & image validation
+  assert.equal(sanitizeStroke({ points: "bad" }), null);
+  assert.ok(sanitizeStroke({ points: [{ x: 0.1, y: 0.2 }], color: "#ff0000", width: 4 }));
+  assert.equal(sanitizeImageDataUrl("http://evil.com/x.png"), null);
+  assert.ok(sanitizeImageDataUrl("data:image/webp;base64,UklGRh4="));
+});
+
+test("RoomManager enforces maxRooms limit of 50", () => {
+  const manager = new RoomManager(50);
+  for (let i = 0; i < 50; i++) {
+    const res = manager.tryCreateRoom(`sock-${i}`);
+    assert.equal(res.ok, true);
+  }
+  const overflow = manager.tryCreateRoom("sock-51");
+  assert.equal(overflow.ok, false);
+});
+
+test("tekenRaadEngine supports Skribbl guessing and Fake Artist turn+vote", () => {
+  const manager = new RoomManager();
+  const room = manager.createRoom("host");
+  const p1 = manager.addOrReconnectPlayer(room, "A", "s1");
+  const p2 = manager.addOrReconnectPlayer(room, "B", "s2");
+  const p3 = manager.addOrReconnectPlayer(room, "C", "s3");
+  assert.ok(p1.ok && p2.ok && p3.ok);
+  if (!p1.ok || !p2.ok || !p3.ok) return;
+
+  room.customPools.tekenraad = [{ id: "t1", word: "Appel", category: "Fruit" }];
+  const skribbl = initTekenRaad(room, { mode: "skribbl", resetRound: true });
+  assert.equal(skribbl.drawerId, p1.player.id);
+
+  // Drawer cannot guess, guessers can
+  const wrong = submitSkribblGuess(room, p2.player.id, "Peer");
+  assert.equal(wrong.matched, false);
+  const right1 = submitSkribblGuess(room, p2.player.id, "appel");
+  assert.equal(right1.matched, true);
+  const right2 = submitSkribblGuess(room, p3.player.id, "APPEL");
+  assert.equal(right2.matched, true);
+  assert.equal(right2.allGuessed, true);
+
+  // Fake artist: 3 players * 2 rounds = 6 turns
+  const fa = initTekenRaad(room, { mode: "fake_artist", resetRound: true });
+  assert.equal(fa.totalTurns, 6);
+  for (let t = 0; t < 6; t++) {
+    const curr = (room.gameState as any).currentTurnPlayerId;
+    const strokeRes = addDrawStroke(room, curr, {
+      points: [{ x: 0.2, y: 0.2 }, { x: 0.8, y: 0.8 }],
+      color: "#000000",
+      width: 4
+    });
+    assert.equal(strokeRes.ok, true);
+  }
+  assert.equal((room.gameState as any).phase, "vote");
+  const faSecret1 = getTekenRaadSecretForPlayer(room, p1.player.id);
+  const faSecret2 = getTekenRaadSecretForPlayer(room, p2.player.id);
+  const faSecret3 = getTekenRaadSecretForPlayer(room, p3.player.id);
+  const fakeCount = [faSecret1, faSecret2, faSecret3].filter((s) => s?.isFakeArtist).length;
+  assert.equal(fakeCount, 1);
+  submitFakeArtistVote(room, p1.player.id, p2.player.id);
+  submitFakeArtistVote(room, p2.player.id, p3.player.id);
+  const revealed = submitFakeArtistVote(room, p3.player.id, p2.player.id);
+  assert.equal(revealed?.phase, "reveal");
+});
+
+test("schattingenEngine, memeMakerEngine, and galgjeEngine run end-to-end", async () => {
+  const manager = new RoomManager();
+  const room = manager.createRoom("host");
+  const p1 = manager.addOrReconnectPlayer(room, "A", "s1");
+  const p2 = manager.addOrReconnectPlayer(room, "B", "s2");
+  assert.ok(p1.ok && p2.ok);
+  if (!p1.ok || !p2.ok) return;
+
+  // Schattingen
+  room.customPools.schattingen = [{ id: "s1", question: "Jaar?", answer: 2000, category: "Test" }];
+  initSchattingen(room, true);
+  submitSchatting(room, p1.player.id, 2000);
+  const schRes = submitSchatting(room, p2.player.id, 1990);
+  assert.equal(schRes?.phase, "reveal");
+  assert.equal(p1.player.score, 3); // exact bonus
+
+  // Meme Maker
+  const meme = await initMemeMaker(room, { customPhotoMode: false, resetRound: true });
+  assert.equal(meme.phase, "caption");
+  submitMemeCaption(room, p1.player.id, "Boven", "Onder");
+  const voteReady = submitMemeCaption(room, p2.player.id, "Top2", "Bot2")!;
+  assert.equal(voteReady.phase, "vote");
+  const p1Cap = voteReady.captions.find((c) => c.topText === "Boven")!;
+  // Self vote blocked
+  const selfVote = voteMemeCaption(room, p1.player.id, p1Cap.id);
+  assert.equal(selfVote.ok, false);
+
+  // Galgje custom word mode
+  const gal = initGalgje(room, { customWordMode: true, maxMistakes: 6, resetRound: true });
+  assert.equal(gal.phase, "set_word");
+  const setRes = setCustomGalgjeWord(room, p1.player.id, "KAAS", "Eten");
+  assert.equal(setRes.ok, true);
+  const hit = guessGalgjeLetter(room, p2.player.id, "A");
+  assert.equal(hit.ok, true);
+  if (hit.ok) assert.equal(hit.hit, true);
 });

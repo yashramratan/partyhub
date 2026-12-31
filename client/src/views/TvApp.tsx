@@ -1,6 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Monitor, Smartphone, Trophy, Zap } from "lucide-react";
 import type { Socket } from "socket.io-client";
+import { DrawingCanvas, type DrawStroke } from "../components/DrawingCanvas";
+import { HangmanSvg } from "../components/HangmanSvg";
+import { MemeCard } from "../components/MemeCard";
 import { SpinnerWheel } from "../components/SpinnerWheel";
 import { TactileButton } from "../components/TactileButton";
 import { PLAYER_MARKER_COLORS, WavelengthDial } from "../components/WavelengthDial";
@@ -496,6 +499,136 @@ export const TvApp: React.FC = () => {
                   <p style={{ fontFamily: "var(--font-display)", fontSize: 26, fontWeight: 700, color: "#00e676", marginTop: 10 }}>
                     Beste score: +{st.pointsAwarded} punten!
                   </p>
+                )}
+              </div>
+            );
+          })()}
+
+          {room.activeGame === "tekenraad" && (() => {
+            const st = room.gameState as any;
+            return (
+              <div style={{ width: "100%" }}>
+                <span className="tv-badge" style={{ backgroundColor: "rgba(14,165,233,0.2)", color: "#38bdf8" }}>
+                  {st.mode === "skribbl" ? "Skribbl" : "Nep-Kunstenaar"} · {st.category}
+                </span>
+                {st.mode === "skribbl" ? (
+                  <p className="tv-subtitle" style={{ marginTop: 6 }}>
+                    Tekenaar: {st.drawerName} — {st.revealedWord ?? st.wordMask}
+                  </p>
+                ) : (
+                  <p className="tv-subtitle" style={{ marginTop: 6 }}>
+                    {st.phase === "draw"
+                      ? `Beurt ${st.turnIndex + 1}/${st.totalTurns}: ${st.currentTurnPlayerName}`
+                      : st.phase === "vote"
+                      ? `Stemmen: ${st.votedPlayerIds?.length ?? 0} / ${room.players.length}`
+                      : st.fakeArtistCaught
+                      ? `🎯 Ontmaskerd! ${st.revealedFakeArtistName} was de Nep-Kunstenaar (${st.revealedWord})`
+                      : `😈 Ontsnapt! ${st.revealedFakeArtistName} was de Nep-Kunstenaar (${st.revealedWord})`}
+                  </p>
+                )}
+                <DrawingCanvas strokes={(st.strokes as DrawStroke[]) ?? []} tvMode />
+              </div>
+            );
+          })()}
+
+          {room.activeGame === "schattingen" && (() => {
+            const st = room.gameState as any;
+            return (
+              <div style={{ width: "100%" }}>
+                <span className="tv-badge" style={{ backgroundColor: "rgba(132,204,22,0.2)", color: "#a3e635" }}>
+                  Schattingen · {st.category}
+                </span>
+                <h2 className="tv-title" style={{ marginTop: 12 }}>{st.question}</h2>
+                {st.phase === "guess" ? (
+                  <p className="tv-subtitle">
+                    Schattingen ingevuld: {st.submittedPlayerIds?.length ?? 0} / {room.players.length}
+                  </p>
+                ) : (
+                  <div className="tv-schatting-list" style={{ marginLeft: "auto", marginRight: "auto" }}>
+                    <div style={{ fontFamily: "var(--font-display)", fontSize: 34, fontWeight: 700, color: "#a3e635", marginBottom: 12 }}>
+                      Antwoord: {st.correctAnswer} {st.unit}
+                    </div>
+                    {(st.guesses ?? []).slice(0, 6).map((g: any) => (
+                      <div key={g.playerId} className={`tv-schatting-row ${g.isClosest ? "tv-schatting-row-win" : ""}`}>
+                        <span>{g.playerName} {g.isExact ? "🎯" : g.isClosest ? "🏆" : ""}</span>
+                        <span>{g.value} {st.unit} {g.points > 0 ? `(+${g.points})` : ""}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
+          {room.activeGame === "mememaker" && (() => {
+            const st = room.gameState as any;
+            return (
+              <div style={{ width: "100%" }}>
+                <span className="tv-badge" style={{ backgroundColor: "rgba(244,63,94,0.2)", color: "#fb7185" }}>
+                  Meme Maker · Ronde {st.roundId}
+                </span>
+                <div style={{ maxWidth: 460, margin: "12px auto" }}>
+                  <MemeCard
+                    imageUrl={st.templateUrl}
+                    topText={st.phase === "reveal" ? st.captions?.[0]?.topText : undefined}
+                    bottomText={st.phase === "reveal" ? st.captions?.[0]?.bottomText : undefined}
+                    tvMode
+                  />
+                </div>
+                {st.phase === "caption" && (
+                  <p className="tv-subtitle">
+                    Captions binnen: {st.submittedPlayerIds?.length ?? 0} / {room.players.length}
+                  </p>
+                )}
+                {st.phase === "vote" && (
+                  <div className="tv-meme-grid" style={{ marginLeft: "auto", marginRight: "auto" }}>
+                    {(st.captions ?? []).map((c: any) => (
+                      <div key={c.id} className="tv-meme-item">
+                        {[c.topText, c.bottomText].filter(Boolean).join(" / ")}
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {st.phase === "reveal" && (
+                  <p style={{ fontFamily: "var(--font-display)", fontSize: 28, fontWeight: 700, color: "#fb7185" }}>
+                    🏆 Winnaar: {(st.winnerNames ?? []).join(", ") || "Iedereen"}!
+                  </p>
+                )}
+              </div>
+            );
+          })()}
+
+          {room.activeGame === "galgje" && (() => {
+            const st = room.gameState as any;
+            return (
+              <div style={{ width: "100%" }}>
+                <span className="tv-badge" style={{ backgroundColor: "rgba(20,184,166,0.2)", color: "#2dd4bf" }}>
+                  Galgje · {st.category}
+                </span>
+                {st.phase === "set_word" ? (
+                  <h2 className="tv-title" style={{ marginTop: 20 }}>
+                    {st.wordSetterName} bedenkt nu een geheim woord...
+                  </h2>
+                ) : (
+                  <>
+                    <div style={{ marginTop: 10 }}>
+                      <HangmanSvg wrongCount={st.wrongLetters?.length ?? 0} maxMistakes={st.maxMistakes} size={210} />
+                    </div>
+                    <div className="tv-galgje-letters">
+                      {(st.maskedWord ?? []).map((ch: string, idx: number) => (
+                        <div key={idx} className="tv-galgje-tile">
+                          {ch || (st.revealedWord ? st.revealedWord[idx] : "")}
+                        </div>
+                      ))}
+                    </div>
+                    <p className="tv-subtitle">
+                      {st.phase === "play"
+                        ? `Beurt: ${st.currentTurnPlayerName} · Fouten: ${st.wrongLetters?.length ?? 0}/${st.maxMistakes}`
+                        : st.won
+                        ? `🎉 ${st.winnerName} heeft "${st.revealedWord}" geraden!`
+                        : `💀 Helaas! Het woord was "${st.revealedWord}"`}
+                    </p>
+                  </>
                 )}
               </div>
             );

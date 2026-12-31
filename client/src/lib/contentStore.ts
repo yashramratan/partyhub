@@ -6,6 +6,9 @@ import pimpampetBuiltIn from "../content/pimpampet.json";
 import pubquizBuiltIn from "../content/pubquiz.json";
 import wavelengthBuiltIn from "../content/wavelength.json";
 import woordrushBuiltIn from "../content/woordrush.json";
+import tekenraadBuiltIn from "../content/tekenraad.json";
+import schattingenBuiltIn from "../content/schattingen.json";
+import galgjeBuiltIn from "../content/galgje.json";
 import type { GameId } from "./gamesMeta";
 import { loadCustomItems } from "./storage";
 
@@ -70,6 +73,29 @@ export interface WavelengthContentItem {
   isCustom?: boolean;
 }
 
+export interface TekenRaadContentItem {
+  id: string;
+  word: string;
+  category: string;
+  isCustom?: boolean;
+}
+
+export interface SchattingenContentItem {
+  id: string;
+  question: string;
+  answer: number;
+  unit?: string;
+  category: string;
+  isCustom?: boolean;
+}
+
+export interface GalgjeContentItem {
+  id: string;
+  word: string;
+  category: string;
+  isCustom?: boolean;
+}
+
 export interface CustomItemsMap {
   woordrush: WoordRushItem[];
   pimpampet: PimPamPetContentItem[];
@@ -79,6 +105,10 @@ export interface CustomItemsMap {
   mostlikely: MostLikelyContentItem[];
   pubquiz: PubQuizContentItem[];
   wavelength: WavelengthContentItem[];
+  tekenraad: TekenRaadContentItem[];
+  schattingen: SchattingenContentItem[];
+  galgje: GalgjeContentItem[];
+  mememaker: never[];
 }
 
 export interface ContentStoreData {
@@ -99,7 +129,11 @@ function emptyCustomItems(): CustomItemsMap {
     blufquiz: [],
     mostlikely: [],
     pubquiz: [],
-    wavelength: []
+    wavelength: [],
+    tekenraad: [],
+    schattingen: [],
+    galgje: [],
+    mememaker: []
   };
 }
 
@@ -177,6 +211,9 @@ export function getBuiltInItems(gameId: "blufquiz"): BlufQuizContentItem[];
 export function getBuiltInItems(gameId: "mostlikely"): MostLikelyContentItem[];
 export function getBuiltInItems(gameId: "pubquiz"): PubQuizContentItem[];
 export function getBuiltInItems(gameId: "wavelength"): WavelengthContentItem[];
+export function getBuiltInItems(gameId: "tekenraad"): TekenRaadContentItem[];
+export function getBuiltInItems(gameId: "schattingen"): SchattingenContentItem[];
+export function getBuiltInItems(gameId: "galgje"): GalgjeContentItem[];
 export function getBuiltInItems(gameId: GameId): unknown[];
 export function getBuiltInItems(gameId: GameId): unknown[] {
   switch (gameId) {
@@ -202,6 +239,14 @@ export function getBuiltInItems(gameId: GameId): unknown[] {
       return pubquizBuiltIn;
     case "wavelength":
       return wavelengthBuiltIn;
+    case "tekenraad":
+      return tekenraadBuiltIn;
+    case "schattingen":
+      return schattingenBuiltIn;
+    case "galgje":
+      return galgjeBuiltIn;
+    case "mememaker":
+      return [];
   }
 }
 

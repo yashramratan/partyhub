@@ -1,210 +1,247 @@
-import React from "react";
+import React, { useState } from "react";
 import {
   BookOpen,
   ChevronRight,
-  Disc,
-  EyeOff,
+  Compass,
   Flame,
+  Gauge,
   HelpCircle,
-  MessageSquareWarning,
-  Settings,
-  SlidersHorizontal,
+  MessageSquareQuote,
+  PencilRuler,
+  Search,
   Smartphone,
+  SmilePlus,
+  Sparkles,
+  Timer,
+  Type,
   Users,
   WifiOff,
   Zap
 } from "lucide-react";
-import { GAMES_META, type GameId } from "../lib/gamesMeta";
+import { GAMES_META, type GameId, type GameMeta } from "../lib/gamesMeta";
 import { sfx } from "../lib/audio";
 import { haptics } from "../lib/haptics";
+
+interface HubHomeProps {
+  serverOnline: boolean;
+  onSelectGame: (id: GameId) => void;
+  onOpenLists: () => void;
+  onJoinRoom: () => void;
+}
+
+type FilterTab = "all" | "offline" | "online";
 
 function gameIcon(id: GameId) {
   switch (id) {
     case "woordrush":
-      return Flame;
+      return <Timer className="w-6 h-6" />;
     case "pimpampet":
-      return Disc;
+      return <Sparkles className="w-6 h-6" />;
     case "headsup":
-      return Smartphone;
+      return <Smartphone className="w-6 h-6" />;
     case "infiltrant":
-      return EyeOff;
+      return <Search className="w-6 h-6" />;
     case "blufquiz":
-      return MessageSquareWarning;
+      return <MessageSquareQuote className="w-6 h-6" />;
     case "mostlikely":
-      return Users;
+      return <Flame className="w-6 h-6" />;
     case "pubquiz":
-      return Zap;
+      return <Zap className="w-6 h-6" />;
     case "wavelength":
-      return SlidersHorizontal;
+      return <Compass className="w-6 h-6" />;
+    case "tekenraad":
+      return <PencilRuler className="w-6 h-6" />;
+    case "schattingen":
+      return <Gauge className="w-6 h-6" />;
+    case "mememaker":
+      return <SmilePlus className="w-6 h-6" />;
+    case "galgje":
+      return <Type className="w-6 h-6" />;
+    default:
+      return <HelpCircle className="w-6 h-6" />;
   }
 }
 
-export const HubHome: React.FC<{
-  serverOnline: boolean;
-  onSelectGame: (id: GameId) => void;
-  onOpenSettings: () => void;
-  onOpenLists: () => void;
-}> = ({ serverOnline, onSelectGame, onOpenSettings, onOpenLists }) => {
+export const HubHome: React.FC<HubHomeProps> = ({
+  serverOnline,
+  onSelectGame,
+  onOpenLists,
+  onJoinRoom
+}) => {
+  const [filter, setFilter] = useState<FilterTab>("all");
+
+  const filteredGames = GAMES_META.filter((g) => {
+    if (filter === "offline") return g.isOfflineCapable;
+    if (filter === "online") return g.isOnlineCapable;
+    return true;
+  });
+
+  const renderCard = (game: GameMeta) => {
+    const offlineBlocked = !game.isOfflineCapable && !serverOnline;
+    return (
+      <button
+        key={game.id}
+        type="button"
+        onClick={() => {
+          sfx.tap();
+          haptics.light();
+          onSelectGame(game.id);
+        }}
+        className="w-full text-left arcade-card p-3.5 flex items-center gap-3.5 transition-transform active:scale-[0.985] cursor-pointer"
+        style={{
+          borderColor: `${game.accent}44`
+        }}
+      >
+        <div
+          className="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0"
+          style={{
+            backgroundColor: `${game.accent}22`,
+            color: game.accent,
+            border: `1.5px solid ${game.accent}55`
+          }}
+        >
+          {gameIcon(game.id)}
+        </div>
+
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <h3 className="font-display font-bold text-base leading-tight">
+              {game.title}
+            </h3>
+            {offlineBlocked && (
+              <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-400 border border-rose-500/30">
+                <WifiOff className="w-2.5 h-2.5" /> Offline
+              </span>
+            )}
+          </div>
+
+          <p className="text-xs mt-0.5 line-clamp-2" style={{ color: "var(--text-muted)" }}>
+            {game.subtitle}
+          </p>
+
+          <div className="flex items-center gap-1.5 flex-wrap mt-2">
+            <span
+              className="inline-block text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full"
+              style={{
+                backgroundColor: `${game.accent}1f`,
+                color: game.accent
+              }}
+            >
+              {game.modeTag}
+            </span>
+            <span
+              className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border"
+              style={{
+                backgroundColor: "var(--bg-glass)",
+                borderColor: "var(--border-glass)",
+                color: "var(--text-muted)"
+              }}
+            >
+              <Users className="w-2.5 h-2.5" /> {game.playersLabel}
+            </span>
+          </div>
+        </div>
+
+        <ChevronRight className="w-5 h-5 shrink-0" style={{ color: "var(--text-muted)" }} />
+      </button>
+    );
+  };
+
   return (
-    <div className="space-y-6">
-      {/* Hero Banner */}
-      <div className="arcade-card p-4 flex items-center justify-between gap-3">
-        <div>
-          <p className="text-xs font-extrabold uppercase tracking-wider text-cyan-400">
-            Welkom bij PartyHub
-          </p>
-          <p className="text-sm mt-0.5" style={{ color: "var(--text-secondary)" }}>
-            8 Nederlandse partygames — speel direct op één telefoon of verbind samen via TV.
-          </p>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => {
-              sfx.tap();
-              haptics.light();
-              onOpenLists();
-            }}
-            aria-label="Lijsten en Vragen"
-            title="Lijsten & Vragen"
-            className="h-11 px-3 rounded-2xl border flex items-center gap-1.5 text-xs font-bold cursor-pointer active:scale-95 transition-transform"
-            style={{
-              backgroundColor: "var(--bg-surface-raised)",
-              borderColor: "var(--border-glass)"
-            }}
-          >
-            <BookOpen className="w-4 h-4 text-cyan-400" />
-            <span className="hidden sm:inline">Lijsten</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              sfx.tap();
-              haptics.light();
-              onOpenSettings();
-            }}
-            aria-label="Instellingen"
-            className="w-11 h-11 rounded-2xl border flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
-            style={{
-              backgroundColor: "var(--bg-surface-raised)",
-              borderColor: "var(--border-glass)"
-            }}
-          >
-            <Settings className="w-5 h-5" />
-          </button>
-        </div>
+    <div className="space-y-4">
+      {/* Compact action bar: Lijsten & Join kamer */}
+      <div className="grid grid-cols-2 gap-2.5">
+        <button
+          type="button"
+          onClick={() => {
+            sfx.tap();
+            haptics.light();
+            onOpenLists();
+          }}
+          className="arcade-card px-3.5 py-3 flex items-center justify-center gap-2 font-display font-bold text-sm cursor-pointer active:scale-[0.98] transition-transform"
+          style={{
+            borderColor: "rgba(16, 185, 129, 0.35)"
+          }}
+        >
+          <BookOpen className="w-4 h-4 text-emerald-400 shrink-0" />
+          <span>Lijsten & Vragen</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            sfx.tap();
+            haptics.light();
+            onJoinRoom();
+          }}
+          className="arcade-card px-3.5 py-3 flex items-center justify-center gap-2 font-display font-bold text-sm cursor-pointer active:scale-[0.98] transition-transform"
+          style={{
+            borderColor: "rgba(59, 130, 246, 0.4)",
+            backgroundColor: "rgba(59, 130, 246, 0.12)"
+          }}
+        >
+          <Users className="w-4 h-4 text-sky-400 shrink-0" />
+          <span>Join kamer</span>
+        </button>
       </div>
 
-      {/* Offline & Hybrid */}
-      <section className="space-y-2.5">
-        <h2 className="text-xs font-extrabold uppercase tracking-wider px-1" style={{ color: "var(--text-muted)" }}>
-          Offline & Hybride
-        </h2>
-        <div className="space-y-2.5">
-          {GAMES_META.filter((g) => !g.isOnline || g.isHybrid).map((game) => {
-            const Icon = gameIcon(game.id);
+      {/* Filter pills */}
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex items-center gap-1.5">
+          {(
+            [
+              { id: "all", label: `Alle (${GAMES_META.length})` },
+              {
+                id: "offline",
+                label: `Offline (${GAMES_META.filter((g) => g.isOfflineCapable).length})`
+              },
+              {
+                id: "online",
+                label: `Online (${GAMES_META.filter((g) => g.isOnlineCapable).length})`
+              }
+            ] as const
+          ).map((tab) => {
+            const active = filter === tab.id;
             return (
               <button
-                key={game.id}
+                key={tab.id}
                 type="button"
                 onClick={() => {
                   sfx.tap();
                   haptics.light();
-                  onSelectGame(game.id);
+                  setFilter(tab.id);
                 }}
-                className="w-full arcade-card p-4 flex items-center gap-3.5 text-left transition-transform active:scale-[0.98] cursor-pointer"
+                className="px-3.5 py-1.5 rounded-full text-xs font-bold border cursor-pointer transition-colors"
+                style={
+                  active
+                    ? {
+                        backgroundColor: "rgba(59, 130, 246, 0.2)",
+                        borderColor: "#3b82f6",
+                        color: "#60a5fa"
+                      }
+                    : {
+                        backgroundColor: "var(--bg-glass)",
+                        borderColor: "var(--border-glass)",
+                        color: "var(--text-muted)"
+                      }
+                }
               >
-                <div
-                  className="w-13 h-13 rounded-2xl flex items-center justify-center shrink-0"
-                  style={{ backgroundColor: `${game.accent}22`, color: game.accent }}
-                >
-                  <Icon className="w-7 h-7" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="font-display font-bold text-lg">{game.title}</span>
-                  </div>
-                  <p className="text-xs line-clamp-2 mt-0.5" style={{ color: "var(--text-muted)" }}>
-                    {game.subtitle}
-                  </p>
-                  <span
-                    className="inline-block mt-2 text-[11px] font-bold px-2.5 py-0.5 rounded-full"
-                    style={{ backgroundColor: `${game.accent}1f`, color: game.accent }}
-                  >
-                    {game.badge}
-                  </span>
-                </div>
-                <ChevronRight className="w-5 h-5 shrink-0" style={{ color: "var(--text-muted)" }} />
+                {tab.label}
               </button>
             );
           })}
         </div>
-      </section>
 
-      {/* Online Multiplayer */}
-      <section className="space-y-2.5">
-        <div className="flex items-center justify-between px-1">
-          <h2 className="text-xs font-extrabold uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>
-            Online Multiplayer + TV
-          </h2>
-          {!serverOnline && (
-            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-400">
-              <WifiOff className="w-3 h-3" /> Server Offline
-            </span>
-          )}
-        </div>
-        <div className="space-y-2.5">
-          {GAMES_META.filter((g) => g.isOnline && !g.isHybrid).map((game) => {
-            const Icon = gameIcon(game.id);
-            return (
-              <button
-                key={game.id}
-                type="button"
-                onClick={() => {
-                  sfx.tap();
-                  haptics.light();
-                  onSelectGame(game.id);
-                }}
-                className="w-full arcade-card p-4 flex items-center gap-3.5 text-left transition-transform active:scale-[0.98] cursor-pointer"
-                style={!serverOnline ? { opacity: 0.72 } : undefined}
-              >
-                <div
-                  className="w-13 h-13 rounded-2xl flex items-center justify-center shrink-0"
-                  style={{ backgroundColor: `${game.accent}22`, color: game.accent }}
-                >
-                  <Icon className="w-7 h-7" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="font-display font-bold text-lg">{game.title}</span>
-                    {!serverOnline && (
-                      <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-400">
-                        Offline
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-xs line-clamp-2 mt-0.5" style={{ color: "var(--text-muted)" }}>
-                    {game.subtitle}
-                  </p>
-                  <span
-                    className="inline-block mt-2 text-[11px] font-bold px-2.5 py-0.5 rounded-full"
-                    style={{ backgroundColor: `${game.accent}1f`, color: game.accent }}
-                  >
-                    {game.badge}
-                  </span>
-                </div>
-                <ChevronRight className="w-5 h-5 shrink-0" style={{ color: "var(--text-muted)" }} />
-              </button>
-            );
-          })}
-        </div>
-      </section>
+        {!serverOnline && (
+          <span className="text-[11px] font-semibold text-amber-400 inline-flex items-center gap-1">
+            <WifiOff className="w-3 h-3" /> Alleen offline actief
+          </span>
+        )}
+      </div>
 
-      <div className="arcade-card p-3.5 flex items-center gap-3 text-xs" style={{ color: "var(--text-muted)" }}>
-        <HelpCircle className="w-4 h-4 shrink-0 text-cyan-400" />
-        <span>
-          Spelers doen mee via <strong>/play</strong> op elke smartphonebrowser; cast of open <strong>/tv</strong> op je Smart TV.
-        </span>
+      {/* 2-column responsive game grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        {filteredGames.map(renderCard)}
       </div>
     </div>
   );

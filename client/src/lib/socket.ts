@@ -22,7 +22,11 @@ export type OnlineGameId =
   | "blufquiz"
   | "mostlikely"
   | "pubquiz"
-  | "wavelength";
+  | "wavelength"
+  | "tekenraad"
+  | "schattingen"
+  | "mememaker"
+  | "galgje";
 
 export interface RoomSnapshot {
   code: string;

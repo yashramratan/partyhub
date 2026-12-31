@@ -5,6 +5,11 @@ const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 export class RoomManager {
   private rooms = new Map<string, Room>();
+  readonly maxRooms: number;
+
+  constructor(maxRooms = 50) {
+    this.maxRooms = maxRooms;
+  }
 
   generateCode(): string {
     for (let attempt = 0; attempt < 25; attempt++) {
@@ -15,6 +20,18 @@ export class RoomManager {
       if (!this.rooms.has(code)) return code;
     }
     return crypto.randomBytes(2).toString("hex").toUpperCase();
+  }
+
+  tryCreateRoom(
+    hostSocketId: string
+  ): { ok: true; room: Room } | { ok: false; reason: string } {
+    if (this.rooms.size >= this.maxRooms) {
+      return {
+        ok: false,
+        reason: "Server zit vol (max actieve kamers bereikt). Probeer het zo opnieuw."
+      };
+    }
+    return { ok: true, room: this.createRoom(hostSocketId) };
   }
 
   createRoom(hostSocketId: string): Room {
@@ -62,6 +79,7 @@ export class RoomManager {
   }
 
   getRoom(code: string): Room | undefined {
+    if (typeof code !== "string") return undefined;
     const normalized = code.trim().toUpperCase();
     const room = this.rooms.get(normalized);
     if (room) room.lastActivityAt = Date.now();
@@ -78,7 +96,7 @@ export class RoomManager {
     socketId: string,
     existingPlayerId?: string
   ): { ok: true; player: RoomPlayer } | { ok: false; reason: string } {
-    const cleanName = name.trim().slice(0, 20);
+    const cleanName = (typeof name === "string" ? name : "").trim().slice(0, 20);
     if (!cleanName) {
       return { ok: false, reason: "Vul een geldige naam in." };
     }
@@ -114,9 +132,10 @@ export class RoomManager {
     name: string,
     socketId: string
   ): { ok: true; player: RoomPlayer } | { ok: false; reason: string } {
+    const safeName = typeof name === "string" ? name.trim() : "";
     const res = this.addOrReconnectPlayer(
       room,
-      name.trim() || "Host",
+      safeName || "Host",
       socketId,
       room.hostPlayerId ?? undefined
     );

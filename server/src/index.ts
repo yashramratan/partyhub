@@ -51,6 +51,46 @@ import {
   updateWavelengthGuess,
   type WavelengthMode
 } from "./engines/wavelengthEngine.js";
+import {
+  addDrawStroke,
+  clearDrawCanvas,
+  forceNextTekenRaadStep,
+  getTekenRaadSecretForPlayer,
+  initTekenRaad,
+  revealSkribblHint,
+  submitFakeArtistVote,
+  submitSkribblGuess,
+  undoDrawStroke,
+  type TekenRaadMode
+} from "./engines/tekenRaadEngine.js";
+import {
+  initSchattingen,
+  revealSchattingen,
+  submitSchatting
+} from "./engines/schattingenEngine.js";
+import {
+  forceNextMemePhase,
+  initMemeMaker,
+  setMemeCustomImage,
+  submitMemeCaption,
+  useDefaultMemeTemplate,
+  voteMemeCaption
+} from "./engines/memeMakerEngine.js";
+import {
+  forceRevealGalgje,
+  guessGalgjeLetter,
+  guessGalgjeWholeWord,
+  initGalgje,
+  setCustomGalgjeWord
+} from "./engines/galgjeEngine.js";
+import {
+  sanitizeCustomPool,
+  sanitizeFiniteNumber,
+  sanitizeImageDataUrl,
+  sanitizeOptionalInt,
+  sanitizeString,
+  sanitizeStroke
+} from "./validation.js";
 import { RoomManager } from "./roomManager.js";
 import { IpRateLimiter } from "./rateLimiter.js";
 import type { OnlineGameId, Room } from "./types.js";
@@ -68,6 +108,7 @@ app.use(express.json());
 
 const httpServer = http.createServer(app);
 const io = new Server(httpServer, {
+  maxHttpBufferSize: 5e5,
   cors: {
     origin: "*",
     methods: ["GET", "POST"]
@@ -150,6 +191,16 @@ function sendPrivateSecrets(room: Room): void {
         });
       }
     }
+  } else if (room.activeGame === "tekenraad") {
+    for (const player of room.players.values()) {
+      if (player.socketId) {
+        const secret = getTekenRaadSecretForPlayer(room, player.id);
+        io.to(player.socketId).emit("private_secret", {
+          game: "tekenraad",
+          secret
+        });
+      }
+    }
   }
 }
 
@@ -166,7 +217,12 @@ io.on("connection", (socket) => {
       ack?.({ ok: false, reason: "Te veel pogingen. Probeer het over een minuut opnieuw." });
       return;
     }
-    const room = rooms.createRoom(socket.id);
+    const created = rooms.tryCreateRoom(socket.id);
+    if (!created.ok) {
+      ack?.({ ok: false, reason: created.reason });
+      return;
+    }
+    const room = created.room;
     socket.join(room.code);
     const snap = rooms.snapshot(room);
     ack?.({ ok: true, hostToken: room.hostToken, room: snap });
@@ -239,16 +295,16 @@ io.on("connection", (socket) => {
         ack?.({ ok: false, reason: "Te veel pogingen. Probeer het over een minuut opnieuw." });
         return;
       }
-      const room = rooms.getRoom(payload?.code ?? "");
+      const room = rooms.getRoom(sanitizeString(payload?.code, 12));
       if (!room) {
         ack?.({ ok: false, reason: "Kamercode niet gevonden." });
         return;
       }
       const res = rooms.addOrReconnectPlayer(
         room,
-        payload?.name ?? "",
+        sanitizeString(payload?.name, 20),
         socket.id,
-        payload?.playerId
+        typeof payload?.playerId === "string" ? payload.playerId : undefined
       );
       if (!res.ok) {
         ack?.({ ok: false, reason: res.reason });
@@ -269,12 +325,12 @@ io.on("connection", (socket) => {
   socket.on(
     "host_join_player",
     (payload: { code?: string; name?: string }, ack?: (res: unknown) => void) => {
-      const room = rooms.getRoom(payload?.code ?? "");
+      const room = rooms.getRoom(sanitizeString(payload?.code, 12));
       if (!room || room.hostSocketId !== socket.id) {
         ack?.({ ok: false, reason: "Geen host-toegang." });
         return;
       }
-      const res = rooms.setHostPlayer(room, payload?.name ?? "Host", socket.id);
+      const res = rooms.setHostPlayer(room, sanitizeString(payload?.name, 20) || "Host", socket.id);
       if (!res.ok) {
         ack?.({ ok: false, reason: res.reason });
         return;
@@ -315,18 +371,27 @@ io.on("connection", (socket) => {
 
   socket.on(
     "select_game",
-    (payload: {
+    async (payload: {
       code?: string;
       game?: OnlineGameId;
       options?: Record<string, unknown>;
-    }) => {
-      const room = rooms.getRoom(payload?.code ?? "");
+    }, ack?: (res: unknown) => void) => {
+      const room = rooms.getRoom(sanitizeString(payload?.code, 12));
       if (!room || room.hostSocketId !== socket.id || !payload?.game) return;
       const game = payload.game;
-      const opts = payload.options ?? {};
+      const opts = payload.options && typeof payload.options === "object" ? payload.options : {};
 
-      if (Array.isArray(opts.customPool) && opts.customPool.length > 0) {
-        room.customPools[game] = opts.customPool.slice(0, 500);
+      if (opts.customPool !== undefined) {
+        const validated = sanitizeCustomPool(opts.customPool);
+        if (!validated.ok) {
+          ack?.({ ok: false, reason: validated.reason });
+          return;
+        }
+        if (validated.items.length > 0) {
+          room.customPools[game] = validated.items;
+        } else {
+          delete room.customPools[game];
+        }
       } else {
         delete room.customPools[game];
       }
@@ -387,8 +452,40 @@ io.on("connection", (socket) => {
             resetRound: true
           });
           break;
+        case "tekenraad":
+          rooms.switchGame(room, "tekenraad");
+          initTekenRaad(room, {
+            mode: opts.mode === "fake_artist" ? "fake_artist" : "skribbl",
+            roundSeconds: sanitizeOptionalInt(opts.roundSeconds, 20, 180, 75),
+            allowHints: opts.allowHints !== false,
+            maxRounds,
+            resetRound: true
+          });
+          break;
+        case "schattingen":
+          rooms.switchGame(room, "schattingen");
+          initSchattingen(room, true, maxRounds);
+          break;
+        case "mememaker":
+          rooms.switchGame(room, "mememaker");
+          await initMemeMaker(room, {
+            customPhotoMode: Boolean(opts.customPhotoMode),
+            maxRounds,
+            resetRound: true
+          });
+          break;
+        case "galgje":
+          rooms.switchGame(room, "galgje");
+          initGalgje(room, {
+            customWordMode: Boolean(opts.customWordMode),
+            maxMistakes: sanitizeOptionalInt(opts.maxMistakes, 6, 10, 8),
+            maxRounds,
+            resetRound: true
+          });
+          break;
       }
 
+      ack?.({ ok: true });
       broadcastRoom(room);
       sendPrivateSecrets(room);
     }
@@ -472,9 +569,9 @@ io.on("connection", (socket) => {
   socket.on(
     "bluf_submit_lie",
     (payload: { code?: string; playerId?: string; text?: string }, ack?: (res: unknown) => void) => {
-      const room = rooms.getRoom(payload?.code ?? "");
+      const room = rooms.getRoom(sanitizeString(payload?.code, 12));
       if (!room || !payload?.playerId) return;
-      const res = submitBlufLie(room, payload.playerId, payload.text ?? "");
+      const res = submitBlufLie(room, sanitizeString(payload.playerId, 32), sanitizeString(payload?.text));
       ack?.(res);
       if (res.ok) broadcastRoom(room);
     }
@@ -567,9 +664,9 @@ io.on("connection", (socket) => {
 
   // --- Wavelength Events ---
   socket.on("wl_hint", (payload: { code?: string; playerId?: string; hint?: string }) => {
-    const room = rooms.getRoom(payload?.code ?? "");
+    const room = rooms.getRoom(sanitizeString(payload?.code, 12));
     if (!room || !payload?.playerId) return;
-    if (submitWavelengthHint(room, payload.playerId, payload.hint ?? "")) broadcastRoom(room);
+    if (submitWavelengthHint(room, sanitizeString(payload.playerId, 32), sanitizeString(payload?.hint))) broadcastRoom(room);
   });
 
   socket.on("wl_guess", (payload: { code?: string; value?: number }) => {
@@ -615,6 +712,278 @@ io.on("connection", (socket) => {
       sendPrivateSecrets(room);
     }
   });
+
+  // --- Teken & Raad Events ---
+  socket.on(
+    "tr_stroke",
+    (payload: { code?: string; playerId?: string; stroke?: unknown }) => {
+      const room = rooms.getRoom(sanitizeString(payload?.code, 12));
+      const playerId = sanitizeString(payload?.playerId, 32);
+      if (!room || !playerId) return;
+      const stroke = sanitizeStroke(payload?.stroke);
+      if (!stroke) return;
+      const res = addDrawStroke(room, playerId, stroke);
+      if (res.ok) broadcastRoom(room);
+    }
+  );
+
+  socket.on("tr_undo", (payload: { code?: string; playerId?: string }) => {
+    const room = rooms.getRoom(sanitizeString(payload?.code, 12));
+    const playerId = sanitizeString(payload?.playerId, 32);
+    if (!room || !playerId) return;
+    if (undoDrawStroke(room, playerId)) broadcastRoom(room);
+  });
+
+  socket.on("tr_clear", (payload: { code?: string; playerId?: string }) => {
+    const room = rooms.getRoom(sanitizeString(payload?.code, 12));
+    const playerId = sanitizeString(payload?.playerId, 32);
+    if (!room || !playerId) return;
+    if (clearDrawCanvas(room, playerId)) broadcastRoom(room);
+  });
+
+  socket.on(
+    "tr_guess",
+    (
+      payload: { code?: string; playerId?: string; guess?: unknown },
+      ack?: (res: unknown) => void
+    ) => {
+      const room = rooms.getRoom(sanitizeString(payload?.code, 12));
+      const playerId = sanitizeString(payload?.playerId, 32);
+      const guess = sanitizeString(payload?.guess);
+      if (!room || !playerId || !guess) {
+        ack?.({ matched: false });
+        return;
+      }
+      const res = submitSkribblGuess(room, playerId, guess);
+      ack?.(res);
+      if (res.matched) broadcastRoom(room);
+    }
+  );
+
+  socket.on("tr_hint", (payload: { code?: string }) => {
+    const room = rooms.getRoom(sanitizeString(payload?.code, 12));
+    if (!room || room.hostSocketId !== socket.id) return;
+    if (revealSkribblHint(room)) broadcastRoom(room);
+  });
+
+  socket.on(
+    "tr_vote",
+    (payload: { code?: string; playerId?: string; targetId?: string }) => {
+      const room = rooms.getRoom(sanitizeString(payload?.code, 12));
+      const playerId = sanitizeString(payload?.playerId, 32);
+      const targetId = sanitizeString(payload?.targetId, 32);
+      if (!room || !playerId || !targetId) return;
+      if (submitFakeArtistVote(room, playerId, targetId)) broadcastRoom(room);
+    }
+  );
+
+  socket.on("tr_force_next", (payload: { code?: string }) => {
+    const room = rooms.getRoom(sanitizeString(payload?.code, 12));
+    if (!room || room.hostSocketId !== socket.id) return;
+    if (forceNextTekenRaadStep(room)) broadcastRoom(room);
+  });
+
+  socket.on(
+    "tr_next",
+    (payload: {
+      code?: string;
+      mode?: TekenRaadMode;
+      roundSeconds?: number;
+      allowHints?: boolean;
+    }) => {
+      const room = rooms.getRoom(sanitizeString(payload?.code, 12));
+      if (!room || room.hostSocketId !== socket.id) return;
+      initTekenRaad(room, {
+        mode: payload.mode,
+        roundSeconds:
+          typeof payload.roundSeconds === "number"
+            ? sanitizeOptionalInt(payload.roundSeconds, 20, 180, 75)
+            : undefined,
+        allowHints: payload.allowHints,
+        resetRound: false
+      });
+      broadcastRoom(room);
+      sendPrivateSecrets(room);
+    }
+  );
+
+  // --- Schattingen Events ---
+  socket.on(
+    "sch_submit",
+    (payload: { code?: string; playerId?: string; value?: unknown }) => {
+      const room = rooms.getRoom(sanitizeString(payload?.code, 12));
+      const playerId = sanitizeString(payload?.playerId, 32);
+      const num = sanitizeFiniteNumber(payload?.value);
+      if (!room || !playerId || num === null) return;
+      if (submitSchatting(room, playerId, num)) broadcastRoom(room);
+    }
+  );
+
+  socket.on("sch_reveal", (payload: { code?: string }) => {
+    const room = rooms.getRoom(sanitizeString(payload?.code, 12));
+    if (!room || room.hostSocketId !== socket.id) return;
+    if (revealSchattingen(room)) broadcastRoom(room);
+  });
+
+  socket.on("sch_next", (payload: { code?: string }) => {
+    const room = rooms.getRoom(sanitizeString(payload?.code, 12));
+    if (!room || room.hostSocketId !== socket.id) return;
+    initSchattingen(room, false);
+    broadcastRoom(room);
+  });
+
+  // --- Meme Maker Events ---
+  socket.on(
+    "meme_set_image",
+    (
+      payload: { code?: string; imageDataUrl?: unknown; title?: unknown },
+      ack?: (res: unknown) => void
+    ) => {
+      const room = rooms.getRoom(sanitizeString(payload?.code, 12));
+      if (!room) {
+        ack?.({ ok: false, reason: "Kamer niet gevonden." });
+        return;
+      }
+      const img = sanitizeImageDataUrl(payload?.imageDataUrl);
+      if (!img) {
+        ack?.({ ok: false, reason: "Ongeldige of te grote afbeelding (max ~150 KB)." });
+        return;
+      }
+      const title = sanitizeString(payload?.title, 60) || "Eigen foto";
+      if (setMemeCustomImage(room, img, title)) {
+        ack?.({ ok: true });
+        broadcastRoom(room);
+      } else {
+        ack?.({ ok: false, reason: "Foto instellen is nu niet mogelijk." });
+      }
+    }
+  );
+
+  socket.on("meme_use_default", (payload: { code?: string }) => {
+    const room = rooms.getRoom(sanitizeString(payload?.code, 12));
+    if (!room || room.hostSocketId !== socket.id) return;
+    if (useDefaultMemeTemplate(room)) broadcastRoom(room);
+  });
+
+  socket.on(
+    "meme_caption",
+    (payload: { code?: string; playerId?: string; topText?: unknown; bottomText?: unknown }) => {
+      const room = rooms.getRoom(sanitizeString(payload?.code, 12));
+      const playerId = sanitizeString(payload?.playerId, 32);
+      if (!room || !playerId) return;
+      const topText = sanitizeString(payload?.topText);
+      const bottomText = sanitizeString(payload?.bottomText);
+      if (submitMemeCaption(room, playerId, topText, bottomText)) broadcastRoom(room);
+    }
+  );
+
+  socket.on(
+    "meme_vote",
+    (
+      payload: { code?: string; playerId?: string; captionId?: string },
+      ack?: (res: unknown) => void
+    ) => {
+      const room = rooms.getRoom(sanitizeString(payload?.code, 12));
+      const playerId = sanitizeString(payload?.playerId, 32);
+      const captionId = sanitizeString(payload?.captionId, 32);
+      if (!room || !playerId || !captionId) return;
+      const res = voteMemeCaption(room, playerId, captionId);
+      ack?.(res);
+      if (res.ok) broadcastRoom(room);
+    }
+  );
+
+  socket.on("meme_force_next", (payload: { code?: string }) => {
+    const room = rooms.getRoom(sanitizeString(payload?.code, 12));
+    if (!room || room.hostSocketId !== socket.id) return;
+    if (forceNextMemePhase(room)) broadcastRoom(room);
+  });
+
+  socket.on(
+    "meme_next",
+    async (payload: { code?: string; customPhotoMode?: boolean }) => {
+      const room = rooms.getRoom(sanitizeString(payload?.code, 12));
+      if (!room || room.hostSocketId !== socket.id) return;
+      await initMemeMaker(room, {
+        customPhotoMode: payload.customPhotoMode,
+        resetRound: false
+      });
+      broadcastRoom(room);
+    }
+  );
+
+  // --- Galgje Events ---
+  socket.on(
+    "gal_set_word",
+    (
+      payload: { code?: string; playerId?: string; word?: unknown; category?: unknown },
+      ack?: (res: unknown) => void
+    ) => {
+      const room = rooms.getRoom(sanitizeString(payload?.code, 12));
+      const playerId = sanitizeString(payload?.playerId, 32);
+      const word = sanitizeString(payload?.word, 40);
+      const category = sanitizeString(payload?.category, 40) || "Eigen woord";
+      if (!room || !playerId) return;
+      const res = setCustomGalgjeWord(room, playerId, word, category);
+      ack?.(res);
+      if (res.ok) broadcastRoom(room);
+    }
+  );
+
+  socket.on(
+    "gal_guess_letter",
+    (
+      payload: { code?: string; playerId?: string; letter?: unknown },
+      ack?: (res: unknown) => void
+    ) => {
+      const room = rooms.getRoom(sanitizeString(payload?.code, 12));
+      const playerId = sanitizeString(payload?.playerId, 32);
+      const letter = sanitizeString(payload?.letter, 4);
+      if (!room || !playerId || !letter) return;
+      const res = guessGalgjeLetter(room, playerId, letter);
+      ack?.(res);
+      if (res.ok) broadcastRoom(room);
+    }
+  );
+
+  socket.on(
+    "gal_guess_word",
+    (
+      payload: { code?: string; playerId?: string; word?: unknown },
+      ack?: (res: unknown) => void
+    ) => {
+      const room = rooms.getRoom(sanitizeString(payload?.code, 12));
+      const playerId = sanitizeString(payload?.playerId, 32);
+      const word = sanitizeString(payload?.word, 40);
+      if (!room || !playerId || !word) return;
+      const res = guessGalgjeWholeWord(room, playerId, word);
+      ack?.(res);
+      if (res.ok) broadcastRoom(room);
+    }
+  );
+
+  socket.on("gal_reveal", (payload: { code?: string }) => {
+    const room = rooms.getRoom(sanitizeString(payload?.code, 12));
+    if (!room || room.hostSocketId !== socket.id) return;
+    if (forceRevealGalgje(room)) broadcastRoom(room);
+  });
+
+  socket.on(
+    "gal_next",
+    (payload: { code?: string; customWordMode?: boolean; maxMistakes?: number }) => {
+      const room = rooms.getRoom(sanitizeString(payload?.code, 12));
+      if (!room || room.hostSocketId !== socket.id) return;
+      initGalgje(room, {
+        customWordMode: payload.customWordMode,
+        maxMistakes:
+          typeof payload.maxMistakes === "number"
+            ? sanitizeOptionalInt(payload.maxMistakes, 6, 10, 8)
+            : undefined,
+        resetRound: false
+      });
+      broadcastRoom(room);
+    }
+  );
 
   socket.on("end_game", (payload: { code?: string; returnToLobby?: boolean }) => {
     const room = rooms.getRoom(payload?.code ?? "");

@@ -150,9 +150,18 @@ export const ListsManagerView: React.FC<ListsManagerViewProps> = ({
     const cat = fieldCat.trim() || (selectedGame === "wavelength" ? "Eigen Thema" : "Eigen");
 
     let payload: Record<string, unknown> | null = null;
-    if (selectedGame === "woordrush" || selectedGame === "headsup") {
+    if (selectedGame === "woordrush" || selectedGame === "headsup" || selectedGame === "tekenraad" || selectedGame === "galgje") {
       if (!fieldA.trim()) return;
       payload = { word: fieldA.trim(), category: cat };
+    } else if (selectedGame === "schattingen") {
+      const num = Number(fieldB.trim().replace(",", "."));
+      if (!fieldA.trim() || !Number.isFinite(num)) return;
+      payload = {
+        question: fieldA.trim(),
+        answer: num,
+        unit: fieldC.trim(),
+        category: cat
+      };
     } else if (selectedGame === "pimpampet") {
       if (!fieldA.trim()) return;
       payload = { text: fieldA.trim(), category: cat };
@@ -208,8 +217,12 @@ export const ListsManagerView: React.FC<ListsManagerViewProps> = ({
   const startEditing = (it: Record<string, unknown>) => {
     setEditingId(String(it.id));
     setFieldCat(getItemCategory(selectedGame, it));
-    if (selectedGame === "woordrush" || selectedGame === "headsup") {
+    if (selectedGame === "woordrush" || selectedGame === "headsup" || selectedGame === "tekenraad" || selectedGame === "galgje") {
       setFieldA(String(it.word ?? ""));
+    } else if (selectedGame === "schattingen") {
+      setFieldA(String(it.question ?? ""));
+      setFieldB(String(it.answer ?? ""));
+      setFieldC(String(it.unit ?? ""));
     } else if (selectedGame === "pimpampet") {
       setFieldA(String(it.text ?? ""));
     } else if (selectedGame === "infiltrant") {
@@ -234,7 +247,11 @@ export const ListsManagerView: React.FC<ListsManagerViewProps> = ({
     switch (selectedGame) {
       case "woordrush":
       case "headsup":
+      case "tekenraad":
+      case "galgje":
         return String(it.word ?? "");
+      case "schattingen":
+        return `${it.question} → ${it.answer}${it.unit ? ` ${it.unit}` : ""}`;
       case "pimpampet":
         return String(it.text ?? "");
       case "infiltrant":
@@ -247,6 +264,8 @@ export const ListsManagerView: React.FC<ListsManagerViewProps> = ({
         return `${it.question} → ${it.answer}`;
       case "wavelength":
         return `${it.left} ↔ ${it.right}`;
+      case "mememaker":
+        return "";
     }
   };
 
@@ -254,7 +273,7 @@ export const ListsManagerView: React.FC<ListsManagerViewProps> = ({
     <div className="space-y-4">
       {/* Game selector pills */}
       <div className="flex flex-wrap gap-1.5">
-        {GAMES_META.map((g) => {
+        {GAMES_META.filter((g) => g.id !== "mememaker").map((g) => {
           const active = g.id === selectedGame;
           return (
             <button
@@ -406,6 +425,8 @@ export const ListsManagerView: React.FC<ListsManagerViewProps> = ({
               ? "Trivia-stelling met ___"
               : selectedGame === "pubquiz"
               ? "Vraag"
+              : selectedGame === "schattingen"
+              ? "Schattingsvraag (bijv. In welk jaar...)"
               : selectedGame === "pimpampet"
               ? "Vraag (bijv. Iets wat je op vakantie meeneemt)"
               : selectedGame === "mostlikely"
@@ -416,9 +437,9 @@ export const ListsManagerView: React.FC<ListsManagerViewProps> = ({
           style={{ backgroundColor: "var(--bg-input)", borderColor: "var(--border-glass)" }}
         />
 
-        {(selectedGame === "infiltrant" || selectedGame === "blufquiz" || selectedGame === "pubquiz" || selectedGame === "wavelength") && (
+        {(selectedGame === "infiltrant" || selectedGame === "blufquiz" || selectedGame === "pubquiz" || selectedGame === "wavelength" || selectedGame === "schattingen") && (
           <input
-            type="text"
+            type={selectedGame === "schattingen" ? "number" : "text"}
             value={fieldB}
             onChange={(e) => setFieldB(e.target.value)}
             placeholder={
@@ -428,6 +449,8 @@ export const ListsManagerView: React.FC<ListsManagerViewProps> = ({
                 ? "Undercover-woord (bijv. Stoombad)"
                 : selectedGame === "blufquiz"
                 ? "Echte antwoord"
+                : selectedGame === "schattingen"
+                ? "Juiste getal (bijv. 2013)"
                 : "Juiste antwoord"
             }
             className="w-full px-3 py-2 rounded-xl border text-sm font-bold outline-none"
@@ -435,12 +458,16 @@ export const ListsManagerView: React.FC<ListsManagerViewProps> = ({
           />
         )}
 
-        {selectedGame === "pubquiz" && (
+        {(selectedGame === "pubquiz" || selectedGame === "schattingen") && (
           <input
             type="text"
             value={fieldC}
             onChange={(e) => setFieldC(e.target.value)}
-            placeholder="Meerkeuze-opties (komma-gescheiden, optioneel)"
+            placeholder={
+              selectedGame === "schattingen"
+                ? "Eenheid (optioneel, bijv. meter, km/u, jaar)"
+                : "Meerkeuze-opties (komma-gescheiden, optioneel)"
+            }
             className="w-full px-3 py-2 rounded-xl border text-xs font-bold outline-none"
             style={{ backgroundColor: "var(--bg-input)", borderColor: "var(--border-glass)" }}
           />
