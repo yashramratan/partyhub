@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, Check, Eye, EyeOff, Play, Plus, RotateCcw, Trophy, WifiOff } from "lucide-react";
 import type { Socket } from "socket.io-client";
 import { HostLiveControls } from "../../components/HostLiveControls";
@@ -16,6 +16,7 @@ import {
   type WavelengthContentItem
 } from "../../lib/contentStore";
 import { haptics } from "../../lib/haptics";
+import { cryptoRandomInt, ShuffleBag } from "../../lib/shuffleBag";
 import type { HostSecretPayload, RoomSnapshot } from "../../lib/socket";
 
 interface WavelengthState {
@@ -134,11 +135,16 @@ export const WavelengthGame: React.FC<{
     setHostGuess(50);
   }, [gState?.roundId]);
 
+  const offlineCardBagRef = useRef<ShuffleBag<WavelengthContentItem> | null>(null);
+
   const startOfflineRound = (roundNum = 1) => {
-    const item = pool[Math.floor(Math.random() * pool.length)];
+    if (!offlineCardBagRef.current) {
+      offlineCardBagRef.current = new ShuffleBag(pool, (it) => it.id);
+    }
+    const item = offlineCardBagRef.current.next();
     setOfflineCard(item);
     setOfflineRound(roundNum);
-    setOfflineTarget(8 + Math.floor(Math.random() * 85));
+    setOfflineTarget(8 + cryptoRandomInt(85));
     setOfflineTargetVisible(false);
     setOfflineHint("");
     setOfflineGuess(50);

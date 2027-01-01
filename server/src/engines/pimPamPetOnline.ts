@@ -1,4 +1,5 @@
 import { CONTENT, pickRandom, type PimPamPetItem } from "../contentLoader.js";
+import { ShuffleBag } from "../shuffleBag.js";
 import type { Room } from "../types.js";
 import { BuzzerEngine } from "./buzzerEngine.js";
 
@@ -22,6 +23,7 @@ export interface PimPamPetState {
 
 const buzzers = new Map<string, BuzzerEngine>();
 const usedQuestions = new Map<string, Set<string>>();
+const letterBags = new Map<string, ShuffleBag<string>>();
 
 function getBuzzer(code: string): BuzzerEngine {
   let b = buzzers.get(code);
@@ -55,6 +57,7 @@ export function initPimPamPet(
   used.add(q.id);
 
   const letters = opts.excludeDifficult !== false ? EASY_ALPHABET : FULL_ALPHABET;
+  letterBags.set(room.code, new ShuffleBag(letters));
   const buzzer = getBuzzer(room.code);
   buzzer.close();
   const normalizedTarget =
@@ -82,7 +85,12 @@ export function startPimPamPetSpin(room: Room): { state: PimPamPetState; targetL
   const state = room.gameState as PimPamPetState | null;
   if (!state || state.winnerName) return null;
 
-  const targetLetter = state.letters[Math.floor(Math.random() * state.letters.length)];
+  let bag = letterBags.get(room.code);
+  if (!bag) {
+    bag = new ShuffleBag(state.letters);
+    letterBags.set(room.code, bag);
+  }
+  const targetLetter = bag.next();
   getBuzzer(room.code).close();
 
   state.isSpinning = true;

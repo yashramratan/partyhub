@@ -9,6 +9,7 @@ import { TactileButton } from "../../components/TactileButton";
 import { sfx } from "../../lib/audio";
 import { getEffectivePool, loadContentStore, type GalgjeContentItem } from "../../lib/contentStore";
 import { haptics } from "../../lib/haptics";
+import { cryptoRandomInt } from "../../lib/shuffleBag";
 import type { RoomSnapshot } from "../../lib/socket";
 
 interface GalgjeGameProps {
@@ -123,7 +124,7 @@ export const GalgjeGame: React.FC<GalgjeGameProps> = ({
       setOfflineActive(true);
     } else {
       const pool = getEffectivePool<GalgjeContentItem>("galgje", loadContentStore());
-      const pick = pool[Math.floor(Math.random() * pool.length)] ?? {
+      const pick = pool[cryptoRandomInt(pool.length)] ?? {
         word: "APPELTAART",
         category: "Algemeen"
       };

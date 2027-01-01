@@ -63,12 +63,30 @@ export const TekenRaadGame: React.FC<TekenRaadGameProps> = ({
   const [guessMsg, setGuessMsg] = useState("");
   const [showHostSecret, setShowHostSecret] = useState(true);
   const [selectError, setSelectError] = useState("");
+  const [recentAttempts, setRecentAttempts] = useState<
+    Array<{ playerId: string; playerName: string; guess: string; at: number }>
+  >([]);
 
   useEffect(() => {
     if (serverOnline && !room) onCreateOrEnsureRoom();
   }, [serverOnline, room, onCreateOrEnsureRoom]);
 
   const gs = room?.activeGame === "tekenraad" && room.gameState ? (room.gameState as any) : null;
+
+  useEffect(() => {
+    setRecentAttempts([]);
+  }, [gs?.roundId, gs?.phase]);
+
+  useEffect(() => {
+    if (!socket) return;
+    const onAttempt = (data: { playerId: string; playerName: string; guess: string; at: number }) => {
+      setRecentAttempts((prev) => [data, ...prev].slice(0, 8));
+    };
+    socket.on("tr_guess_attempt", onAttempt);
+    return () => {
+      socket.off("tr_guess_attempt", onAttempt);
+    };
+  }, [socket]);
   const poolCount = React.useMemo(
     () => getEffectivePool("tekenraad", loadContentStore()).length,
     [contentVersion]
@@ -393,6 +411,39 @@ export const TekenRaadGame: React.FC<TekenRaadGameProps> = ({
           </button>
         )}
       </div>
+
+      {/* Host manual approve card for close Skribbl guesses */}
+      {gs.mode === "skribbl" && gs.phase === "draw" && recentAttempts.length > 0 && (
+        <div className="arcade-card p-4 space-y-2 border-amber-500/40">
+          <p className="text-xs font-bold uppercase tracking-wider text-amber-400">
+            Recente pogingen
+          </p>
+          <div className="space-y-1.5">
+            {recentAttempts.map((a, idx) => (
+              <div
+                key={`${a.playerId}-${a.at}-${idx}`}
+                className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs"
+                style={{ borderColor: "var(--border-glass)", backgroundColor: "var(--bg-glass)" }}
+              >
+                <span className="truncate">
+                  <strong>{a.playerName}:</strong> {a.guess}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    sfx.guessed();
+                    socket?.emit("tr_approve_guess", { code: room?.code, playerId: a.playerId });
+                    setRecentAttempts((prev) => prev.filter((item) => item.playerId !== a.playerId));
+                  }}
+                  className="px-2.5 py-1 rounded-lg font-bold bg-emerald-500/20 border border-emerald-500/50 text-emerald-300 shrink-0 cursor-pointer"
+                >
+                  Toch goedkeuren
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Host play-along panel */}
       {hostPlayerId && secret && (

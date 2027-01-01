@@ -36,6 +36,7 @@ export interface RoomSnapshot {
   code: string;
   hostPlayerId: string | null;
   activeGame: OnlineGameId;
+  serverNow?: number;
   players: Array<{
     id: string;
     name: string;

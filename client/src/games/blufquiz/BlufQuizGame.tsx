@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { BookOpen, Eye, Play, RotateCcw, Send, Trophy, Vote, WifiOff } from "lucide-react";
 import type { Socket } from "socket.io-client";
+import { DeadlineCountdown } from "../../components/DeadlineCountdown";
 import { HostLiveControls } from "../../components/HostLiveControls";
 import { OnlineLobbyPanel } from "../../components/OnlineLobbyPanel";
 import { SegmentedControl } from "../../components/SegmentedControl";
@@ -26,6 +27,8 @@ interface BlufState {
     voterNames?: string[];
   }>;
   realAnswer: string | null;
+  inputSeconds?: number | null;
+  deadlineAt?: number | null;
 }
 
 export const BlufQuizGame: React.FC<{
@@ -58,6 +61,7 @@ export const BlufQuizGame: React.FC<{
   setStickyBottom
 }) => {
   const [maxRounds, setMaxRounds] = useState<number>(0); // 0 = ∞
+  const [inputSeconds, setInputSeconds] = useState<number>(60); // 0 = ∞
   const [lieInput, setLieInput] = useState("");
   const [lieFeedback, setLieFeedback] = useState("");
 
@@ -86,7 +90,7 @@ export const BlufQuizGame: React.FC<{
             socket?.emit("select_game", {
               code: room.code,
               game: "blufquiz",
-              options: { maxRounds, customPool }
+              options: { maxRounds, inputSeconds, customPool }
             });
           }}
         >
@@ -98,7 +102,7 @@ export const BlufQuizGame: React.FC<{
       setStickyBottom(null);
     }
     return () => setStickyBottom(null);
-  }, [gState, room, serverOnline, maxRounds, contentVersion, socket, setStickyBottom]);
+  }, [gState, room, serverOnline, maxRounds, inputSeconds, contentVersion, socket, setStickyBottom]);
 
   if (!serverOnline) {
     return (
@@ -132,6 +136,20 @@ export const BlufQuizGame: React.FC<{
               options={[
                 { value: 5, label: "5 rondes" },
                 { value: 10, label: "10 rondes" },
+                { value: 0, label: "∞" }
+              ]}
+            />
+          </div>
+          <div>
+            <p className="text-xs font-bold mb-2" style={{ color: "var(--text-muted)" }}>Invoertijd</p>
+            <SegmentedControl
+              accent="#a855f7"
+              value={inputSeconds}
+              onChange={setInputSeconds}
+              options={[
+                { value: 45, label: "45s" },
+                { value: 60, label: "60s" },
+                { value: 90, label: "90s" },
                 { value: 0, label: "∞" }
               ]}
             />
@@ -192,6 +210,18 @@ export const BlufQuizGame: React.FC<{
 
         {gState.phase === "submit_lies" && (
           <div className="space-y-3 pt-2">
+            {gState.deadlineAt && (
+              <div className="flex items-center justify-center gap-2">
+                <DeadlineCountdown deadlineAt={gState.deadlineAt} serverNow={room.serverNow} />
+                <button
+                  type="button"
+                  onClick={() => socket?.emit("extend_timer", { code: room.code })}
+                  className="px-3 py-1 rounded-full text-xs font-bold border border-amber-500/50 bg-amber-500/15 text-amber-300 cursor-pointer active:scale-95 transition-transform"
+                >
+                  +15s
+                </button>
+              </div>
+            )}
             {hostPlayerId && (
               <div className="p-3.5 rounded-2xl border space-y-2.5" style={{ backgroundColor: "var(--bg-input)", borderColor: "var(--border-glass)" }}>
                 <div className="text-xs font-bold uppercase text-purple-400">Jouw bluf</div>

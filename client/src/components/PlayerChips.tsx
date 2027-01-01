@@ -15,7 +15,7 @@ export const PlayerChips: React.FC<PlayerChipsProps> = ({
   players,
   onChange,
   minPlayers = 2,
-  maxPlayers = 8,
+  maxPlayers = 20,
   accent = "#00d4ff"
 }) => {
   const updateName = (idx: number, val: string) => {
@@ -39,7 +39,7 @@ export const PlayerChips: React.FC<PlayerChipsProps> = ({
   };
 
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className="flex flex-wrap gap-2 max-h-64 overflow-y-auto pr-1">
       {players.map((name, idx) => (
         <div
           key={idx}

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { BookOpen, Eye, Play, RotateCcw, Trophy, WifiOff } from "lucide-react";
 import type { Socket } from "socket.io-client";
+import { DeadlineCountdown } from "../../components/DeadlineCountdown";
 import { HostLiveControls } from "../../components/HostLiveControls";
 import { OnlineLobbyPanel } from "../../components/OnlineLobbyPanel";
 import { PlayerChips } from "../../components/PlayerChips";
@@ -9,6 +10,7 @@ import { TactileButton } from "../../components/TactileButton";
 import { sfx } from "../../lib/audio";
 import { getEffectivePool, loadContentStore, type SchattingenContentItem } from "../../lib/contentStore";
 import { haptics } from "../../lib/haptics";
+import { cryptoShuffle } from "../../lib/shuffleBag";
 import type { RoomSnapshot } from "../../lib/socket";
 
 interface SchattingenGameProps {
@@ -46,6 +48,7 @@ export const SchattingenGame: React.FC<SchattingenGameProps> = ({
 }) => {
   const [playMode, setPlayMode] = useState<"online" | "offline">("online");
   const [maxRounds, setMaxRounds] = useState<number | null>(5);
+  const [inputSeconds, setInputSeconds] = useState<number>(60);
   const [hostGuess, setHostGuess] = useState("");
   const [selectError, setSelectError] = useState("");
 
@@ -82,7 +85,7 @@ export const SchattingenGame: React.FC<SchattingenGameProps> = ({
       {
         code: room.code,
         game: "schattingen",
-        options: { maxRounds, customPool }
+        options: { maxRounds, inputSeconds, customPool }
       },
       (res: { ok?: boolean; reason?: string }) => {
         if (res && res.ok === false) {
@@ -90,14 +93,12 @@ export const SchattingenGame: React.FC<SchattingenGameProps> = ({
         }
       }
     );
-  }, [socket, room, maxRounds]);
+  }, [socket, room, maxRounds, inputSeconds]);
 
   const startOffline = React.useCallback(() => {
     sfx.tap();
     haptics.medium();
-    const pool = [...getEffectivePool<SchattingenContentItem>("schattingen", loadContentStore())].sort(
-      () => Math.random() - 0.5
-    );
+    const pool = cryptoShuffle(getEffectivePool<SchattingenContentItem>("schattingen", loadContentStore()));
     const initScores: Record<string, number> = {};
     offlinePlayers.forEach((p) => (initScores[p] = 0));
     setOfflinePool(pool);
@@ -367,6 +368,24 @@ export const SchattingenGame: React.FC<SchattingenGameProps> = ({
               ]}
             />
           </div>
+          {playMode === "online" && (
+            <div>
+              <label className="text-xs font-bold block mb-1.5" style={{ color: "var(--text-muted)" }}>
+                Invoertijd
+              </label>
+              <SegmentedControl
+                accent={ACCENT}
+                value={String(inputSeconds)}
+                onChange={(v) => setInputSeconds(Number(v))}
+                options={[
+                  { label: "45s", value: "45" },
+                  { label: "60s", value: "60" },
+                  { label: "90s", value: "90" },
+                  { label: "∞", value: "0" }
+                ]}
+              />
+            </div>
+          )}
         </div>
       </div>
     );
@@ -410,6 +429,18 @@ export const SchattingenGame: React.FC<SchattingenGameProps> = ({
 
         {gs.phase === "guess" ? (
           <div className="space-y-3">
+            {gs.deadlineAt && (
+              <div className="flex items-center justify-center gap-2">
+                <DeadlineCountdown deadlineAt={gs.deadlineAt} serverNow={room?.serverNow} />
+                <button
+                  type="button"
+                  onClick={() => socket?.emit("extend_timer", { code: room?.code })}
+                  className="px-3 py-1 rounded-full text-xs font-bold border border-amber-500/50 bg-amber-500/15 text-amber-300 cursor-pointer active:scale-95 transition-transform"
+                >
+                  +15s
+                </button>
+              </div>
+            )}
             <p className="text-xs font-bold" style={{ color: "var(--text-muted)" }}>
               Ingevuld: {gs.submittedPlayerIds?.length ?? 0} / {room?.players.length ?? 0}
             </p>

@@ -45,6 +45,7 @@ import {
 } from "./engines/wavelengthEngine.js";
 import {
   addDrawStroke,
+  approveSkribblGuess,
   clearDrawCanvas,
   forceNextTekenRaadStep,
   getTekenRaadSecretForPlayer,
@@ -83,6 +84,7 @@ import {
   sanitizeString,
   sanitizeStroke
 } from "./validation.js";
+import { extendDeadline } from "./timers.js";
 import { RoomManager } from "./roomManager.js";
 import { IpRateLimiter } from "./rateLimiter.js";
 import type { OnlineGameId, Room } from "./types.js";
@@ -158,7 +160,42 @@ if (clientDist) {
   });
 }
 
+const deadlineTimers = new Map<string, NodeJS.Timeout>();
+
+function armDeadline(room: Room): void {
+  const existing = deadlineTimers.get(room.code);
+  if (existing) {
+    clearTimeout(existing);
+    deadlineTimers.delete(room.code);
+  }
+  const gs = room.gameState as { deadlineAt?: number | null; finished?: boolean } | null;
+  if (!gs || gs.finished || typeof gs.deadlineAt !== "number") return;
+  const delay = Math.max(50, gs.deadlineAt - Date.now());
+  const timer = setTimeout(() => {
+    deadlineTimers.delete(room.code);
+    const live = rooms.getRoom(room.code);
+    if (!live) return;
+    const state = live.gameState as { deadlineAt?: number | null; finished?: boolean } | null;
+    if (!state || state.finished || typeof state.deadlineAt !== "number") return;
+    if (Date.now() < state.deadlineAt - 50) {
+      armDeadline(live);
+      return;
+    }
+    if (live.activeGame === "blufquiz") {
+      startBlufVoting(live);
+    } else if (live.activeGame === "schattingen") {
+      revealSchattingen(live);
+    } else if (live.activeGame === "mememaker") {
+      forceNextMemePhase(live);
+    }
+    broadcastRoom(live);
+  }, delay);
+  timer.unref?.();
+  deadlineTimers.set(room.code, timer);
+}
+
 function broadcastRoom(room: Room): void {
+  armDeadline(room);
   io.to(room.code).emit("room_state", rooms.snapshot(room));
 }
 
@@ -397,6 +434,11 @@ io.on("connection", (socket) => {
           ? null
           : undefined;
 
+      const inputSeconds =
+        opts.inputSeconds !== undefined
+          ? sanitizeOptionalInt(opts.inputSeconds as number, 0, 300, 60)
+          : undefined;
+
       switch (game) {
         case "lobby":
           rooms.switchGame(room, "lobby", null);
@@ -420,7 +462,7 @@ io.on("connection", (socket) => {
           break;
         case "blufquiz":
           rooms.switchGame(room, "blufquiz");
-          initBlufQuiz(room, true, maxRounds);
+          initBlufQuiz(room, true, maxRounds, inputSeconds);
           break;
         case "mostlikely":
           rooms.switchGame(room, "mostlikely");
@@ -447,13 +489,14 @@ io.on("connection", (socket) => {
           break;
         case "schattingen":
           rooms.switchGame(room, "schattingen");
-          initSchattingen(room, true, maxRounds);
+          initSchattingen(room, true, maxRounds, inputSeconds);
           break;
         case "mememaker":
           rooms.switchGame(room, "mememaker");
           await initMemeMaker(room, {
             customPhotoMode: Boolean(opts.customPhotoMode),
             maxRounds,
+            inputSeconds,
             resetRound: true
           });
           break;
@@ -699,9 +742,38 @@ io.on("connection", (socket) => {
       }
       const res = submitSkribblGuess(room, playerId, guess);
       ack?.(res);
-      if (res.matched) broadcastRoom(room);
+      if (res.matched) {
+        broadcastRoom(room);
+      } else if (!res.alreadyGuessed && room.hostSocketId && playerId !== room.hostPlayerId) {
+        const player = room.players.get(playerId);
+        io.to(room.hostSocketId).emit("tr_guess_attempt", {
+          playerId,
+          playerName: player?.name ?? "Speler",
+          guess,
+          at: Date.now()
+        });
+      }
     }
   );
+
+  socket.on(
+    "tr_approve_guess",
+    (payload: { code?: string; playerId?: string }) => {
+      const room = rooms.getRoom(sanitizeString(payload?.code, 12));
+      const playerId = sanitizeString(payload?.playerId, 32);
+      if (!room || room.hostSocketId !== socket.id || !playerId) return;
+      const res = approveSkribblGuess(room, playerId);
+      if (res.ok) broadcastRoom(room);
+    }
+  );
+
+  socket.on("extend_timer", (payload: { code?: string }) => {
+    const room = rooms.getRoom(sanitizeString(payload?.code, 12));
+    if (!room || room.hostSocketId !== socket.id) return;
+    if (extendDeadline(room.gameState as { deadlineAt?: number | null } | null, 15_000)) {
+      broadcastRoom(room);
+    }
+  });
 
   socket.on("tr_hint", (payload: { code?: string }) => {
     const room = rooms.getRoom(sanitizeString(payload?.code, 12));

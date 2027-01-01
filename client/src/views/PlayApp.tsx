@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Check, Eye, EyeOff, ImagePlus, LogOut, Send, WifiOff, Zap } from "lucide-react";
 import type { Socket } from "socket.io-client";
+import { DeadlineCountdown } from "../components/DeadlineCountdown";
 import { DrawingCanvas, type DrawStroke } from "../components/DrawingCanvas";
 import { HangmanSvg } from "../components/HangmanSvg";
 import { MemeCard } from "../components/MemeCard";
@@ -412,6 +413,7 @@ export const PlayApp: React.FC<PlayAppProps> = ({ serverUrlOverride, onBackToHub
             votedPlayerIds: string[];
             options: Array<{ id: string; text: string; authorId?: string }>;
             realAnswer: string | null;
+            deadlineAt?: number | null;
           };
           const submitted = playerId ? st.submittedPlayerIds.includes(playerId) : false;
           const voted = playerId ? st.votedPlayerIds.includes(playerId) : false;
@@ -420,9 +422,15 @@ export const PlayApp: React.FC<PlayAppProps> = ({ serverUrlOverride, onBackToHub
             <div className="arcade-card p-5 space-y-4 text-center">
               <p className="font-display text-lg font-bold">{st.prompt}</p>
               {st.phase === "submit_lies" && (
-                submitted ? (
-                  <p className="text-sm font-bold text-emerald-400">Bluf verstuurd! Wachten op de rest...</p>
-                ) : (
+                <>
+                  {st.deadlineAt && (
+                    <div className="flex justify-center">
+                      <DeadlineCountdown deadlineAt={st.deadlineAt} serverNow={room.serverNow} />
+                    </div>
+                  )}
+                  {submitted ? (
+                    <p className="text-sm font-bold text-emerald-400">Bluf verstuurd! Wachten op de rest...</p>
+                  ) : (
                   <div className="space-y-2.5">
                     <input
                       type="text"
@@ -455,7 +463,8 @@ export const PlayApp: React.FC<PlayAppProps> = ({ serverUrlOverride, onBackToHub
                       <Send className="w-4 h-4" /> Verstuur Bluf
                     </TactileButton>
                   </div>
-                )
+                )}
+                </>
               )}
 
               {st.phase === "vote" && (
@@ -809,9 +818,15 @@ export const PlayApp: React.FC<PlayAppProps> = ({ serverUrlOverride, onBackToHub
               <span className="text-xs font-bold uppercase text-lime-400">{st.category}</span>
               <p className="font-display font-bold text-lg">{st.question}</p>
               {st.phase === "guess" ? (
-                submitted ? (
-                  <p className="text-sm font-bold text-emerald-400">✓ Jouw schatting staat vast! Kijk naar de TV.</p>
-                ) : (
+                <>
+                  {st.deadlineAt && (
+                    <div className="flex justify-center">
+                      <DeadlineCountdown deadlineAt={st.deadlineAt} serverNow={room.serverNow} />
+                    </div>
+                  )}
+                  {submitted ? (
+                    <p className="text-sm font-bold text-emerald-400">✓ Jouw schatting staat vast! Kijk naar de TV.</p>
+                  ) : (
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
@@ -836,7 +851,8 @@ export const PlayApp: React.FC<PlayAppProps> = ({ serverUrlOverride, onBackToHub
                       Zet schatting vast
                     </TactileButton>
                   </form>
-                )
+                  )}
+                </>
               ) : (
                 <p className="font-display font-bold text-xl text-lime-400">
                   Antwoord: {st.correctAnswer} {st.unit}
@@ -908,9 +924,15 @@ export const PlayApp: React.FC<PlayAppProps> = ({ serverUrlOverride, onBackToHub
               )}
 
               {st.phase === "caption" && (
-                submitted ? (
-                  <p className="text-center text-sm font-bold text-emerald-400">✓ Caption verstuurd!</p>
-                ) : (
+                <>
+                  {st.deadlineAt && (
+                    <div className="flex justify-center">
+                      <DeadlineCountdown deadlineAt={st.deadlineAt} serverNow={room.serverNow} />
+                    </div>
+                  )}
+                  {submitted ? (
+                    <p className="text-center text-sm font-bold text-emerald-400">✓ Caption verstuurd!</p>
+                  ) : (
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
@@ -947,7 +969,8 @@ export const PlayApp: React.FC<PlayAppProps> = ({ serverUrlOverride, onBackToHub
                       Verstuur caption
                     </TactileButton>
                   </form>
-                )
+                  )}
+                </>
               )}
 
               {st.phase === "vote" && (

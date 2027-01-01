@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { FastForward, ImagePlus, Play, RotateCcw, Sparkles, Trophy, WifiOff } from "lucide-react";
 import type { Socket } from "socket.io-client";
+import { DeadlineCountdown } from "../../components/DeadlineCountdown";
 import { HostLiveControls } from "../../components/HostLiveControls";
 import { MemeCard } from "../../components/MemeCard";
 import { OnlineLobbyPanel } from "../../components/OnlineLobbyPanel";
@@ -42,6 +43,7 @@ export const MemeMakerGame: React.FC<MemeMakerGameProps> = ({
 }) => {
   const [customPhotoMode, setCustomPhotoMode] = useState(false);
   const [maxRounds, setMaxRounds] = useState<number | null>(5);
+  const [inputSeconds, setInputSeconds] = useState<number>(60);
   const [topText, setTopText] = useState("");
   const [bottomText, setBottomText] = useState("");
   const [uploadError, setUploadError] = useState("");
@@ -70,7 +72,7 @@ export const MemeMakerGame: React.FC<MemeMakerGameProps> = ({
       {
         code: room.code,
         game: "mememaker",
-        options: { customPhotoMode, maxRounds }
+        options: { customPhotoMode, maxRounds, inputSeconds }
       },
       (res: { ok?: boolean; reason?: string }) => {
         if (res && res.ok === false) {
@@ -78,7 +80,7 @@ export const MemeMakerGame: React.FC<MemeMakerGameProps> = ({
         }
       }
     );
-  }, [socket, room, customPhotoMode, maxRounds]);
+  }, [socket, room, customPhotoMode, maxRounds, inputSeconds]);
 
   useEffect(() => {
     if (!gs) {
@@ -215,6 +217,22 @@ export const MemeMakerGame: React.FC<MemeMakerGameProps> = ({
               ]}
             />
           </div>
+          <div>
+            <label className="text-xs font-bold block mb-1.5" style={{ color: "var(--text-muted)" }}>
+              Invoertijd
+            </label>
+            <SegmentedControl
+              accent={ACCENT}
+              value={String(inputSeconds)}
+              onChange={(v) => setInputSeconds(Number(v))}
+              options={[
+                { label: "45s", value: "45" },
+                { label: "60s", value: "60" },
+                { label: "90s", value: "90" },
+                { label: "∞", value: "0" }
+              ]}
+            />
+          </div>
         </div>
       </div>
     );
@@ -290,6 +308,18 @@ export const MemeMakerGame: React.FC<MemeMakerGameProps> = ({
 
         {gs.phase === "caption" && (
           <div className="space-y-2 text-center">
+            {gs.deadlineAt && (
+              <div className="flex items-center justify-center gap-2">
+                <DeadlineCountdown deadlineAt={gs.deadlineAt} serverNow={room?.serverNow} />
+                <button
+                  type="button"
+                  onClick={() => socket?.emit("extend_timer", { code: room?.code })}
+                  className="px-3 py-1 rounded-full text-xs font-bold border border-amber-500/50 bg-amber-500/15 text-amber-300 cursor-pointer active:scale-95 transition-transform"
+                >
+                  +15s
+                </button>
+              </div>
+            )}
             <p className="text-xs font-bold" style={{ color: "var(--text-muted)" }}>
               Captions ingestuurd: {gs.submittedPlayerIds?.length ?? 0} / {room?.players.length ?? 0}
             </p>

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Monitor, Smartphone, Trophy, Zap } from "lucide-react";
 import type { Socket } from "socket.io-client";
+import { DeadlineCountdown } from "../components/DeadlineCountdown";
 import { DrawingCanvas, type DrawStroke } from "../components/DrawingCanvas";
 import { HangmanSvg } from "../components/HangmanSvg";
 import { MemeCard } from "../components/MemeCard";
@@ -335,15 +336,19 @@ export const TvApp: React.FC = () => {
             const st = room.gameState as {
               phase: string;
               prompt: string;
+              deadlineAt?: number | null;
               options: Array<{ id: string; text: string; isReal?: boolean; voterNames?: string[] }>;
             };
             return (
               <div style={{ width: "100%", display: "flex", flexDirection: "column", alignItems: "center" }}>
                 <h2 className="tv-title">{st.prompt}</h2>
                 {st.phase === "submit_lies" && (
-                  <p className="tv-subtitle" style={{ color: "#c084fc" }}>
-                    Typ je bluf in op je telefoon!
-                  </p>
+                  <>
+                    <DeadlineCountdown deadlineAt={st.deadlineAt} serverNow={room.serverNow} tvMode />
+                    <p className="tv-subtitle" style={{ color: "#c084fc" }}>
+                      Typ je bluf in op je telefoon!
+                    </p>
+                  </>
                 )}
                 {st.phase !== "submit_lies" && (
                   <div className="tv-options-grid">
@@ -505,9 +510,12 @@ export const TvApp: React.FC = () => {
                 </span>
                 <h2 className="tv-title" style={{ marginTop: 12 }}>{st.question}</h2>
                 {st.phase === "guess" ? (
-                  <p className="tv-subtitle">
-                    Schattingen ingevuld: {st.submittedPlayerIds?.length ?? 0} / {room.players.length}
-                  </p>
+                  <>
+                    <DeadlineCountdown deadlineAt={st.deadlineAt} serverNow={room.serverNow} tvMode />
+                    <p className="tv-subtitle">
+                      Schattingen ingevuld: {st.submittedPlayerIds?.length ?? 0} / {room.players.length}
+                    </p>
+                  </>
                 ) : (
                   <div className="tv-schatting-list" style={{ marginLeft: "auto", marginRight: "auto" }}>
                     <div style={{ fontFamily: "var(--font-display)", fontSize: 34, fontWeight: 700, color: "#a3e635", marginBottom: 12 }}>
@@ -541,9 +549,12 @@ export const TvApp: React.FC = () => {
                   />
                 </div>
                 {st.phase === "caption" && (
-                  <p className="tv-subtitle">
-                    Captions binnen: {st.submittedPlayerIds?.length ?? 0} / {room.players.length}
-                  </p>
+                  <>
+                    <DeadlineCountdown deadlineAt={st.deadlineAt} serverNow={room.serverNow} tvMode />
+                    <p className="tv-subtitle">
+                      Captions binnen: {st.submittedPlayerIds?.length ?? 0} / {room.players.length}
+                    </p>
+                  </>
                 )}
                 {st.phase === "vote" && (
                   <div className="tv-meme-grid" style={{ marginLeft: "auto", marginRight: "auto" }}>
@@ -601,14 +612,25 @@ export const TvApp: React.FC = () => {
         </section>
 
         {/* Live Scoreboard */}
-        <aside className="arcade-card tv-sidebar">
-          <h3 className="tv-sidebar-title">SCOREBORD</h3>
-          {sortedPlayers.map((p, idx) => (
-            <div key={p.id} className="tv-score-row">
-              <span className="tv-score-name">#{idx + 1} {p.name}</span>
-              <span className="tv-score-pts">{p.score} pt</span>
+        <aside className={`arcade-card tv-sidebar ${sortedPlayers.length >= 10 ? "tv-sidebar-2col" : ""}`}>
+          <h3 className="tv-sidebar-title">SCOREBORD ({sortedPlayers.length})</h3>
+          {sortedPlayers.length >= 10 ? (
+            <div className="tv-score-grid">
+              {sortedPlayers.map((p, idx) => (
+                <div key={p.id} className="tv-score-row tv-score-row-half">
+                  <span className="tv-score-name">#{idx + 1} {p.name}</span>
+                  <span className="tv-score-pts">{p.score} pt</span>
+                </div>
+              ))}
             </div>
-          ))}
+          ) : (
+            sortedPlayers.map((p, idx) => (
+              <div key={p.id} className="tv-score-row">
+                <span className="tv-score-name">#{idx + 1} {p.name}</span>
+                <span className="tv-score-pts">{p.score} pt</span>
+              </div>
+            ))
+          )}
         </aside>
       </div>
     </div>

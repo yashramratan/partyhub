@@ -70,22 +70,39 @@ export interface GalgjeItem {
   category: string;
 }
 
+interface PackFile {
+  packs: Array<{ id: string; label: string; words: string[] }>;
+}
+
+const packItems = loadJson<PackFile>("packs.json").packs.flatMap((pack) =>
+  pack.words.map((word, idx) => ({
+    id: `pk_${pack.id}_${idx}`,
+    word,
+    category: pack.label
+  }))
+);
+
 export const CONTENT = {
   pimpampet: loadJson<PimPamPetItem[]>("pimpampet.json"),
   infiltrant: loadJson<InfiltrantItem[]>("infiltrant.json"),
   blufquiz: loadJson<BlufQuizItem[]>("blufquiz.json"),
   mostlikely: loadJson<MostLikelyItem[]>("mostlikely.json"),
   wavelength: loadJson<WavelengthItem[]>("wavelength.json"),
-  tekenraad: loadJson<TekenRaadItem[]>("tekenraad.json"),
+  tekenraad: [...loadJson<TekenRaadItem[]>("tekenraad.json"), ...packItems],
   schattingen: loadJson<SchattingenItem[]>("schattingen.json"),
-  galgje: loadJson<GalgjeItem[]>("galgje.json")
+  galgje: [...loadJson<GalgjeItem[]>("galgje.json"), ...packItems]
 };
 
+import { cryptoRandomInt } from "./shuffleBag.js";
+
 export function pickRandom<T>(items: T[], excludeIds: Set<string> = new Set()): T {
-  const pool = items.filter((item) => {
+  let pool = items.filter((item) => {
     const id = (item as { id?: string }).id;
     return !id || !excludeIds.has(id);
   });
-  const source = pool.length > 0 ? pool : items;
-  return source[Math.floor(Math.random() * source.length)];
+  if (pool.length === 0) {
+    excludeIds.clear();
+    pool = items;
+  }
+  return pool[cryptoRandomInt(pool.length)];
 }

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, Eye, EyeOff, Play, RotateCcw, Trophy, Vote, WifiOff } from "lucide-react";
 import type { Socket } from "socket.io-client";
 import { HostLiveControls } from "../../components/HostLiveControls";
@@ -13,6 +13,7 @@ import {
   type InfiltrantContentItem
 } from "../../lib/contentStore";
 import { haptics } from "../../lib/haptics";
+import { ShuffleBag } from "../../lib/shuffleBag";
 import type { HostSecretPayload, RoomSnapshot } from "../../lib/socket";
 
 interface InfiltrantState {
@@ -133,13 +134,25 @@ export const InfiltrantGame: React.FC<{
     return () => clearInterval(id);
   }, [offlinePhase, discussionMinutes]);
 
+  const offlineItemBagRef = useRef<ShuffleBag<InfiltrantContentItem> | null>(null);
+  const offlineRoleBagRef = useRef<{ key: string; bag: ShuffleBag<number> } | null>(null);
+
   const startOfflineRound = () => {
-    const item = pool[Math.floor(Math.random() * pool.length)];
+    if (!offlineItemBagRef.current) {
+      offlineItemBagRef.current = new ShuffleBag(pool, (it) => it.id);
+    }
+    const item = offlineItemBagRef.current.next();
     const count = infiltrantCount === 2 && offlinePlayers.length >= 5 ? 2 : 1;
-    const indices = offlinePlayers
-      .map((_, i) => i)
-      .sort(() => Math.random() - 0.5)
-      .slice(0, count);
+    const indicesAll = offlinePlayers.map((_, i) => i);
+    const key = indicesAll.join(",");
+    if (!offlineRoleBagRef.current || offlineRoleBagRef.current.key !== key) {
+      offlineRoleBagRef.current = { key, bag: new ShuffleBag(indicesAll) };
+    }
+    const picked = new Set<number>();
+    for (let i = 0; i < indicesAll.length * 4 && picked.size < count; i++) {
+      picked.add(offlineRoleBagRef.current.bag.next());
+    }
+    const indices = Array.from(picked);
     setOfflineItem(item);
     setOfflineImposterIndices(indices);
     setOfflinePassIdx(0);
@@ -313,7 +326,7 @@ export const InfiltrantGame: React.FC<{
               onChange={setOfflinePlayers}
               accent="#ff3d6e"
               minPlayers={3}
-              maxPlayers={12}
+              maxPlayers={20}
             />
           </div>
           {sharedSettingsCard}

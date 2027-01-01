@@ -22,11 +22,15 @@ import {
 } from "./validation.js";
 import {
   addDrawStroke,
+  approveSkribblGuess,
   getTekenRaadSecretForPlayer,
   initTekenRaad,
+  isCloseGuess,
   submitFakeArtistVote,
   submitSkribblGuess
 } from "./engines/tekenRaadEngine.js";
+import { ShuffleBag } from "./shuffleBag.js";
+import { extendDeadline } from "./timers.js";
 import { initSchattingen, revealSchattingen, submitSchatting } from "./engines/schattingenEngine.js";
 import {
   initMemeMaker,
@@ -329,4 +333,63 @@ test("schattingenEngine, memeMakerEngine, and galgjeEngine run end-to-end", asyn
   const hit = guessGalgjeLetter(room, p2.player.id, "A");
   assert.equal(hit.ok, true);
   if (hit.ok) assert.equal(hit.hit, true);
+});
+
+test("ShuffleBag draws all unique items and avoids consecutive duplicate across refills", () => {
+  const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+  const bag = new ShuffleBag(letters);
+  let last: string | null = null;
+  for (let refill = 0; refill < 200; refill++) {
+    const drawn = new Set<string>();
+    for (let i = 0; i < letters.length; i++) {
+      const next = bag.next();
+      if (i === 0 && last !== null) {
+        assert.notEqual(next, last, "first draw of new bag must differ from last draw");
+      }
+      drawn.add(next);
+      last = next;
+    }
+    assert.equal(drawn.size, 26);
+  }
+});
+
+test("Skribbl typo tolerance and host approveSkribblGuess work properly", () => {
+  assert.equal(isCloseGuess("apel", "Appel"), true);
+  assert.equal(isCloseGuess("Kat", "Kas"), false);
+  assert.equal(isCloseGuess("brandwerwagn", "Brandweerwagen"), true);
+  assert.equal(isCloseGuess("ijs-berg ", "Ijsberg"), true);
+
+  const manager = new RoomManager();
+  const room = manager.createRoom("host");
+  const p1 = manager.addOrReconnectPlayer(room, "Drawer", "s1");
+  const p2 = manager.addOrReconnectPlayer(room, "Guesser", "s2");
+  assert.ok(p1.ok && p2.ok);
+  if (!p1.ok || !p2.ok) return;
+
+  room.customPools.tekenraad = [{ id: "t1", word: "Fiets", category: "Vervoer" }];
+  initTekenRaad(room, { mode: "skribbl", resetRound: true });
+  const miss = submitSkribblGuess(room, p2.player.id, "tweewieler");
+  assert.equal(miss.matched, false);
+  const approved = approveSkribblGuess(room, p2.player.id);
+  assert.equal(approved.ok, true);
+  assert.equal(approved.allGuessed, true);
+  assert.ok(p2.player.score >= 3);
+});
+
+test("extendDeadline adds 15s and Bluf-Quiz sets input deadlineAt", () => {
+  const now = 1_000_000;
+  const st: { deadlineAt: number | null } = { deadlineAt: now + 10_000 };
+  assert.equal(extendDeadline(st, 15_000, now), true);
+  assert.equal(st.deadlineAt, now + 25_000);
+  const empty: { deadlineAt: number | null } = { deadlineAt: null };
+  assert.equal(extendDeadline(empty, 15_000, now), false);
+
+  const manager = new RoomManager();
+  const room = manager.createRoom("host");
+  manager.addOrReconnectPlayer(room, "A", "s1");
+  const b1 = initBlufQuiz(room, true, 5, 60);
+  assert.ok(typeof b1.deadlineAt === "number");
+  const before = b1.deadlineAt!;
+  assert.equal(extendDeadline(b1, 15_000), true);
+  assert.equal(b1.deadlineAt, before + 15_000);
 });

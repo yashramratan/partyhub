@@ -60,5 +60,19 @@
   {"id": "inf59", "location": "Gamer-café", "undercoverWord": "Bordspelcafé", "category": "Vrije tijd"},
   {"id": "inf60", "location": "Kruidenierswinkel", "undercoverWord": "Delicatessenzaak", "category": "Eten & Drinken"},
   {"id": "inf61", "location": "Klimhal", "undercoverWord": "Trampolinepark", "category": "Sport"},
-  {"id": "inf62", "location": "Nachtclub", "undercoverWord": "Strandtent", "category": "Evenementen"}
+  {"id": "inf62", "location": "Nachtclub", "undercoverWord": "Strandtent", "category": "Evenementen"},
+  {"id": "inf_sh01", "location": "Mandir", "undercoverWord": "Tempel", "category": "Surinaams-Hindoestaans"},
+  {"id": "inf_sh02", "location": "Waterkant", "undercoverWord": "Boulevard", "category": "Surinaams-Hindoestaans"},
+  {"id": "inf_sh03", "location": "Roti-shop", "undercoverWord": "Bara-kraam", "category": "Surinaams-Hindoestaans"},
+  {"id": "inf_sh04", "location": "Familiefeest", "undercoverWord": "Bruiloft", "category": "Surinaams-Hindoestaans"},
+  {"id": "inf_sh05", "location": "Schiphol", "undercoverWord": "Zanderij", "category": "Surinaams-Hindoestaans"},
+  {"id": "inf_sh06", "location": "Markt in Paramaribo", "undercoverWord": "Albert Cuyp", "category": "Surinaams-Hindoestaans"},
+  {"id": "inf_sh07", "location": "Tropisch zwembad", "undercoverWord": "Rivierstrand", "category": "Surinaams-Hindoestaans"},
+  {"id": "inf_sh08", "location": "Roti", "undercoverWord": "Bara", "category": "Surinaams-Hindoestaans"},
+  {"id": "inf_sh09", "location": "Bami", "undercoverWord": "Nasi", "category": "Surinaams-Hindoestaans"},
+  {"id": "inf_sh10", "location": "Dholak", "undercoverWord": "Tassa", "category": "Surinaams-Hindoestaans"},
+  {"id": "inf_sh11", "location": "Diwali", "undercoverWord": "Holi", "category": "Surinaams-Hindoestaans"},
+  {"id": "inf_sh12", "location": "Kip kerrie", "undercoverWord": "Doksa", "category": "Surinaams-Hindoestaans"},
+  {"id": "inf_sh13", "location": "Saoto", "undercoverWord": "Pom", "category": "Surinaams-Hindoestaans"},
+  {"id": "inf_sh14", "location": "Fernandes", "undercoverWord": "Parbo", "category": "Surinaams-Hindoestaans"}
 ]

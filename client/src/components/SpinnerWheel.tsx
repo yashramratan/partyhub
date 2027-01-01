@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { sfx } from "../lib/audio";
 import { haptics } from "../lib/haptics";
+import { cryptoRandomInt } from "../lib/shuffleBag";
 
 const PALETTE = ["#6366f1", "#f97316", "#06b6d4", "#e11d48", "#10b981", "#8b5cf6"];
 
@@ -11,6 +12,7 @@ interface SpinnerWheelProps {
   accent?: string;
   size?: number;
   disabled?: boolean;
+  pickLetter?: () => string;
   onRequestSpin?: (targetLetter: string) => void;
   onSpinFinished?: (letter: string) => void;
 }
@@ -22,6 +24,7 @@ export const SpinnerWheel: React.FC<SpinnerWheelProps> = ({
   accent = "#ffaa00",
   size = 260,
   disabled = false,
+  pickLetter,
   onRequestSpin,
   onSpinFinished
 }) => {
@@ -42,7 +45,7 @@ export const SpinnerWheel: React.FC<SpinnerWheelProps> = ({
     const start = angleRef.current;
     const startMod = ((start % 360) + 360) % 360;
     const deltaMod = (desiredMod - startMod + 360) % 360;
-    const targetAngle = start + (4 + Math.floor(Math.random() * 2)) * 360 + deltaMod;
+    const targetAngle = start + (4 + cryptoRandomInt(3)) * 360 + deltaMod;
     const startTime = performance.now();
     const duration = 2000;
 
@@ -87,7 +90,7 @@ export const SpinnerWheel: React.FC<SpinnerWheelProps> = ({
 
   const handleTap = () => {
     if (disabled || spinning) return;
-    const chosen = letters[Math.floor(Math.random() * count)];
+    const chosen = pickLetter ? pickLetter() : letters[cryptoRandomInt(count)];
     if (onRequestSpin) {
       onRequestSpin(chosen);
     } else {

@@ -1,4 +1,5 @@
 import { CONTENT, pickRandom, type SchattingenItem } from "../contentLoader.js";
+import { makeDeadline } from "../timers.js";
 import type { Room } from "../types.js";
 
 export type SchattingenPhase = "guess" | "reveal";
@@ -24,6 +25,8 @@ export interface SchattingenState {
   submittedPlayerIds: string[];
   guesses: SchattingenGuessResult[];
   correctAnswer: number | null;
+  inputSeconds: number | null;
+  deadlineAt: number | null;
 }
 
 interface SchattingenSecret {
@@ -37,7 +40,8 @@ const usedIds = new Map<string, Set<string>>();
 export function initSchattingen(
   room: Room,
   resetRound = true,
-  maxRoundsOpt?: number | null
+  maxRoundsOpt?: number | null,
+  inputSecondsOpt?: number | null
 ): SchattingenState {
   const prev = room.gameState as SchattingenState | null;
   const maxRounds =
@@ -46,6 +50,14 @@ export function initSchattingen(
         ? null
         : maxRoundsOpt
       : prev?.maxRounds ?? null;
+  const inputSeconds =
+    inputSecondsOpt !== undefined
+      ? inputSecondsOpt === 0
+        ? null
+        : inputSecondsOpt
+      : prev?.inputSeconds !== undefined
+        ? prev.inputSeconds
+        : 60;
 
   if (!resetRound && prev && maxRounds && prev.roundId >= maxRounds) {
     prev.finished = true;
@@ -78,7 +90,9 @@ export function initSchattingen(
     unit: item.unit ?? "",
     submittedPlayerIds: [],
     guesses: [],
-    correctAnswer: null
+    correctAnswer: null,
+    inputSeconds,
+    deadlineAt: makeDeadline(inputSeconds)
   };
 
   room.gameState = state;
@@ -140,6 +154,7 @@ export function revealSchattingen(room: Room): SchattingenState | null {
 
   state.phase = "reveal";
   state.correctAnswer = secret.answer;
+  state.deadlineAt = null;
   return state;
 }
 

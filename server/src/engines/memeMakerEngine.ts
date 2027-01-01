@@ -1,4 +1,6 @@
 import crypto from "node:crypto";
+import { cryptoRandomInt, cryptoShuffle } from "../shuffleBag.js";
+import { makeDeadline } from "../timers.js";
 import type { Room } from "../types.js";
 
 export type MemePhase = "choose_template" | "caption" | "vote" | "reveal";
@@ -31,6 +33,8 @@ export interface MemeMakerState {
   votedPlayerIds: string[];
   captions: MemeCaptionOption[];
   winnerNames: string[];
+  inputSeconds: number | null;
+  deadlineAt: number | null;
 }
 
 interface MemeSecret {
@@ -99,7 +103,7 @@ function pickTemplate(roomCode: string, templates: MemeTemplate[]): MemeTemplate
     used.clear();
     available = templates;
   }
-  const chosen = available[Math.floor(Math.random() * available.length)] ?? FALLBACK_TEMPLATES[0];
+  const chosen = available[cryptoRandomInt(available.length)] ?? FALLBACK_TEMPLATES[0];
   used.add(chosen.id);
   usedTemplateIds.set(roomCode, used);
   return chosen;
@@ -110,6 +114,7 @@ export async function initMemeMaker(
   opts: {
     customPhotoMode?: boolean;
     maxRounds?: number | null;
+    inputSeconds?: number | null;
     resetRound?: boolean;
   } = {}
 ): Promise<MemeMakerState> {
@@ -120,6 +125,14 @@ export async function initMemeMaker(
         ? null
         : opts.maxRounds
       : prev?.maxRounds ?? null;
+  const inputSeconds =
+    opts.inputSeconds !== undefined
+      ? opts.inputSeconds === 0
+        ? null
+        : opts.inputSeconds
+      : prev?.inputSeconds !== undefined
+        ? prev.inputSeconds
+        : 60;
 
   if (!opts.resetRound && prev && maxRounds && prev.roundId >= maxRounds) {
     prev.finished = true;
@@ -152,7 +165,9 @@ export async function initMemeMaker(
     submittedPlayerIds: [],
     votedPlayerIds: [],
     captions: [],
-    winnerNames: []
+    winnerNames: [],
+    inputSeconds,
+    deadlineAt: customPhotoMode ? null : makeDeadline(inputSeconds)
   };
 
   room.gameState = state;
@@ -170,6 +185,7 @@ export function setMemeCustomImage(
   state.templateName = title || "Eigen foto";
   state.templateUrl = imageDataUrl;
   state.phase = "caption";
+  state.deadlineAt = makeDeadline(state.inputSeconds);
   return state;
 }
 
@@ -177,6 +193,7 @@ export function useDefaultMemeTemplate(room: Room): MemeMakerState | null {
   const state = room.gameState as MemeMakerState | null;
   if (!state || state.phase !== "choose_template") return null;
   state.phase = "caption";
+  state.deadlineAt = makeDeadline(state.inputSeconds);
   return state;
 }
 
@@ -221,11 +238,13 @@ export function startMemeVoting(room: Room): MemeMakerState | null {
 
   if (entries.length === 0) {
     state.phase = "reveal";
+    state.deadlineAt = null;
     return state;
   }
 
-  secret.shuffled = entries.sort(() => Math.random() - 0.5);
+  secret.shuffled = cryptoShuffle(entries);
   state.phase = "vote";
+  state.deadlineAt = null;
   state.captions = secret.shuffled.map((c) => ({
     id: c.id,
     topText: c.topText,

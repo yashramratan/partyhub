@@ -1,5 +1,7 @@
 import crypto from "node:crypto";
 import { CONTENT, pickRandom, type BlufQuizItem } from "../contentLoader.js";
+import { cryptoShuffle } from "../shuffleBag.js";
+import { makeDeadline } from "../timers.js";
 import type { Room } from "../types.js";
 
 export type BlufPhase = "submit_lies" | "vote" | "reveal";
@@ -24,6 +26,8 @@ export interface BlufQuizState {
   votedPlayerIds: string[];
   options: BlufOption[];
   realAnswer: string | null;
+  inputSeconds: number | null;
+  deadlineAt: number | null;
 }
 
 interface BlufSecret {
@@ -39,7 +43,8 @@ const usedIds = new Map<string, Set<string>>();
 export function initBlufQuiz(
   room: Room,
   resetRound = true,
-  maxRoundsOpt?: number | null
+  maxRoundsOpt?: number | null,
+  inputSecondsOpt?: number | null
 ): BlufQuizState {
   const prev = room.gameState as BlufQuizState | null;
   const maxRounds =
@@ -48,6 +53,14 @@ export function initBlufQuiz(
         ? null
         : maxRoundsOpt
       : prev?.maxRounds ?? null;
+  const inputSeconds =
+    inputSecondsOpt !== undefined
+      ? inputSecondsOpt === 0
+        ? null
+        : inputSecondsOpt
+      : prev?.inputSeconds !== undefined
+        ? prev.inputSeconds
+        : 60;
 
   if (!resetRound && prev && maxRounds && prev.roundId >= maxRounds) {
     prev.finished = true;
@@ -81,7 +94,9 @@ export function initBlufQuiz(
     submittedPlayerIds: [],
     votedPlayerIds: [],
     options: [],
-    realAnswer: null
+    realAnswer: null,
+    inputSeconds,
+    deadlineAt: makeDeadline(inputSeconds)
   };
   room.gameState = state;
   return state;
@@ -126,10 +141,11 @@ export function startBlufVoting(room: Room): BlufQuizState | null {
     }
   }
 
-  sec.shuffledOptions = combined.sort(() => Math.random() - 0.5);
+  sec.shuffledOptions = cryptoShuffle(combined);
   sec.votes.clear();
 
   state.phase = "vote";
+  state.deadlineAt = null;
   state.votedPlayerIds = [];
   state.options = sec.shuffledOptions.map((o) => ({
     id: o.id,

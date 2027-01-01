@@ -1,4 +1,5 @@
 import { CONTENT, pickRandom, type InfiltrantItem } from "../contentLoader.js";
+import { ShuffleBag } from "../shuffleBag.js";
 import type { Room } from "../types.js";
 
 export type InfiltrantVariant = "spyfall" | "undercover";
@@ -30,6 +31,7 @@ interface InfiltrantSecret {
 
 const secrets = new Map<string, InfiltrantSecret>();
 const usedIds = new Map<string, Set<string>>();
+const roleBags = new Map<string, { key: string; bag: ShuffleBag<string> }>();
 
 export function initInfiltrant(
   room: Room,
@@ -66,8 +68,17 @@ export function initInfiltrant(
 
   const playerIds = Array.from(room.players.keys());
   const requestedCount = opts.infiltrantCount === 2 && playerIds.length >= 5 ? 2 : 1;
-  const shuffled = [...playerIds].sort(() => Math.random() - 0.5);
-  const infiltrantIds = new Set(shuffled.slice(0, requestedCount));
+  const key = [...playerIds].sort().join(",");
+  let entry = roleBags.get(room.code);
+  if (!entry || entry.key !== key) {
+    entry = { key, bag: new ShuffleBag(playerIds) };
+    roleBags.set(room.code, entry);
+  }
+  const infiltrantIds = new Set<string>();
+  const maxAttempts = playerIds.length * 4;
+  for (let i = 0; i < maxAttempts && infiltrantIds.size < requestedCount; i++) {
+    infiltrantIds.add(entry.bag.next());
+  }
 
   secrets.set(room.code, {
     location: item.location,

@@ -13,6 +13,7 @@ import {
   type MostLikelyContentItem
 } from "../../lib/contentStore";
 import { haptics } from "../../lib/haptics";
+import { cryptoRandomInt } from "../../lib/shuffleBag";
 import type { RoomSnapshot } from "../../lib/socket";
 
 interface MostLikelyState {
@@ -99,7 +100,7 @@ export const MostLikelyGame: React.FC<{
       usedIdsRef.current.clear();
       available = pool;
     }
-    const item = available[Math.floor(Math.random() * available.length)];
+    const item = available[cryptoRandomInt(available.length)];
     usedIdsRef.current.add(item.id);
     return item;
   };

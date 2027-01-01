@@ -1,4 +1,5 @@
 import { CONTENT, pickRandom, type WavelengthItem } from "../contentLoader.js";
+import { cryptoRandomInt, cryptoShuffle } from "../shuffleBag.js";
 import type { Room } from "../types.js";
 
 export type WavelengthPhase = "clue" | "guess" | "reveal";
@@ -94,10 +95,10 @@ export function initWavelength(
   const others = players.filter((p) => p.id !== psychic?.id);
   let activeGuessers = others;
   if (mode === "1v1" && others.length > 2) {
-    activeGuessers = [...others].sort(() => Math.random() - 0.5).slice(0, 2);
+    activeGuessers = cryptoShuffle(others).slice(0, 2);
   }
 
-  const target = 8 + Math.floor(Math.random() * 85); // 8..92
+  const target = 8 + cryptoRandomInt(85); // 8..92
   targets.set(room.code, target);
   guessesMap.set(room.code, new Map());
 

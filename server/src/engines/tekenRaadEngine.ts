@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { CONTENT, pickRandom, type TekenRaadItem } from "../contentLoader.js";
+import { cryptoShuffle } from "../shuffleBag.js";
 import type { Room } from "../types.js";
 import type { DrawStroke } from "../validation.js";
 
@@ -91,6 +92,34 @@ function normalizeGuess(str: string): string {
     .replace(/[^a-z0-9]/g, "");
 }
 
+export function levenshtein(a: string, b: string): number {
+  const m = a.length;
+  const n = b.length;
+  if (m === 0) return n;
+  if (n === 0) return m;
+  let prev = Array.from({ length: n + 1 }, (_, i) => i);
+  const curr = new Array<number>(n + 1);
+  for (let i = 1; i <= m; i++) {
+    curr[0] = i;
+    for (let j = 1; j <= n; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      curr[j] = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+    }
+    prev = [...curr];
+  }
+  return prev[n];
+}
+
+export function isCloseGuess(guessRaw: string, wordRaw: string): boolean {
+  const g = normalizeGuess(guessRaw);
+  const w = normalizeGuess(wordRaw);
+  if (!g || !w) return false;
+  if (g === w) return true;
+  const tolerance = w.length >= 9 ? 2 : w.length >= 5 ? 1 : 0;
+  if (tolerance === 0) return false;
+  return levenshtein(g, w) <= tolerance;
+}
+
 export function initTekenRaad(
   room: Room,
   opts: {
@@ -141,7 +170,7 @@ export function initTekenRaad(
       drawerName = room.players.get(drawerId)?.name ?? null;
     }
   } else {
-    const shuffled = [...playerIds].sort(() => Math.random() - 0.5);
+    const shuffled = cryptoShuffle(playerIds);
     fakeArtistId = shuffled[0] ?? null;
     // 2 turns per player in rotated order
     for (let pass = 0; pass < 2; pass++) {
@@ -266,29 +295,12 @@ export function clearDrawCanvas(room: Room, playerId: string): boolean {
   return true;
 }
 
-export function submitSkribblGuess(
+function awardSkribblGuess(
   room: Room,
-  playerId: string,
-  guessRaw: string
-): {
-  matched: boolean;
-  alreadyGuessed?: boolean;
-  allGuessed?: boolean;
-} {
-  const state = room.gameState as TekenRaadPublicState | null;
-  const secret = secrets.get(room.code);
-  if (!state || !secret || state.mode !== "skribbl" || state.phase !== "draw") {
-    return { matched: false };
-  }
-  if (playerId === state.drawerId) return { matched: false };
-  if (state.guessedPlayerIds.includes(playerId)) {
-    return { matched: false, alreadyGuessed: true };
-  }
-
-  if (normalizeGuess(guessRaw) !== normalizeGuess(secret.word)) {
-    return { matched: false };
-  }
-
+  state: TekenRaadPublicState,
+  secret: TekenRaadSecret,
+  playerId: string
+): { allGuessed: boolean } {
   state.guessedPlayerIds.push(playerId);
   const guesser = room.players.get(playerId);
   const elapsedSec = Math.max(0, (Date.now() - state.roundStartedAt) / 1000);
@@ -309,8 +321,53 @@ export function submitSkribblGuess(
     state.phase = "reveal";
     state.revealedWord = secret.word;
   }
+  return { allGuessed };
+}
 
+export function submitSkribblGuess(
+  room: Room,
+  playerId: string,
+  guessRaw: string
+): {
+  matched: boolean;
+  alreadyGuessed?: boolean;
+  allGuessed?: boolean;
+} {
+  const state = room.gameState as TekenRaadPublicState | null;
+  const secret = secrets.get(room.code);
+  if (!state || !secret || state.mode !== "skribbl" || state.phase !== "draw") {
+    return { matched: false };
+  }
+  if (playerId === state.drawerId) return { matched: false };
+  if (state.guessedPlayerIds.includes(playerId)) {
+    return { matched: false, alreadyGuessed: true };
+  }
+
+  if (!isCloseGuess(guessRaw, secret.word)) {
+    return { matched: false };
+  }
+
+  const { allGuessed } = awardSkribblGuess(room, state, secret, playerId);
   return { matched: true, allGuessed };
+}
+
+export function approveSkribblGuess(
+  room: Room,
+  playerId: string
+): { ok: boolean; allGuessed?: boolean } {
+  const state = room.gameState as TekenRaadPublicState | null;
+  const secret = secrets.get(room.code);
+  if (!state || !secret || state.mode !== "skribbl" || state.phase !== "draw") {
+    return { ok: false };
+  }
+  if (!room.players.has(playerId) || playerId === state.drawerId) {
+    return { ok: false };
+  }
+  if (state.guessedPlayerIds.includes(playerId)) {
+    return { ok: false };
+  }
+  const { allGuessed } = awardSkribblGuess(room, state, secret, playerId);
+  return { ok: true, allGuessed };
 }
 
 export function revealSkribblHint(room: Room): boolean {

@@ -14,6 +14,7 @@ import {
   type PimPamPetContentItem
 } from "../../lib/contentStore";
 import { haptics } from "../../lib/haptics";
+import { cryptoRandomInt, ShuffleBag } from "../../lib/shuffleBag";
 import type { RoomSnapshot } from "../../lib/socket";
 import { loadHighscores, updateSoloHighscore } from "../../lib/storage";
 
@@ -79,6 +80,15 @@ export const PimPamPetGame: React.FC<{
   );
 
   const letters = excludeDifficult ? EASY_ALPHABET : FULL_ALPHABET;
+  const letterBagRef = useRef(new ShuffleBag<string>(letters));
+  const lettersKey = letters.join("");
+
+  useEffect(() => {
+    letterBagRef.current.setItems(letters);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lettersKey]);
+
+  const drawLetter = () => letterBagRef.current.next();
 
   // Local game state
   const [players, setPlayers] = useState<LocalPlayer[]>([]);
@@ -101,15 +111,15 @@ export const PimPamPetGame: React.FC<{
       usedIdsRef.current.clear();
       pool = allQuestions;
     }
-    const q = pool[Math.floor(Math.random() * pool.length)];
+    const q = pool[cryptoRandomInt(pool.length)];
     usedIdsRef.current.add(q.id);
     return q;
   };
 
   const triggerSpin = (forcedLetter?: string) => {
-    const target = forcedLetter ?? letters[Math.floor(Math.random() * letters.length)];
+    const target = forcedLetter ?? drawLetter();
     setCurrentLetter(null);
-    setSpinTrigger({ token: Date.now() + Math.random(), targetLetter: target });
+    setSpinTrigger({ token: Date.now() + cryptoRandomInt(100000), targetLetter: target });
   };
 
   const startLocalGame = () => {
@@ -132,15 +142,15 @@ export const PimPamPetGame: React.FC<{
     if (subMode === "classic") {
       setTimerVal(classicTimerSec);
     } else if (subMode === "bomb") {
-      bombDurationRef.current = 20000 + Math.floor(Math.random() * 40000);
+      bombDurationRef.current = 20000 + cryptoRandomInt(40000);
       bombElapsedRef.current = 0;
-      setCurrentLetter(letters[Math.floor(Math.random() * letters.length)]);
+      setCurrentLetter(drawLetter());
     } else if (subMode === "elimination") {
       setTimerVal(turnSec);
-      setCurrentLetter(letters[Math.floor(Math.random() * letters.length)]);
+      setCurrentLetter(drawLetter());
     } else if (subMode === "solo") {
       setTimerVal(soloSec);
-      setCurrentLetter(letters[Math.floor(Math.random() * letters.length)]);
+      setCurrentLetter(drawLetter());
     }
 
     setPhase("play");
@@ -458,15 +468,15 @@ export const PimPamPetGame: React.FC<{
             </div>
           )}
 
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-bold">Q, X, Y uitsluiten</span>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm font-bold">Moeilijke letters (Q, X, Y) overslaan</span>
             <SegmentedControl
               accent="#ffaa00"
               value={excludeDifficult ? "yes" : "no"}
               onChange={(v) => setExcludeDifficult(v === "yes")}
               options={[
-                { value: "yes", label: "Uitgesloten" },
-                { value: "no", label: "Alle 26" }
+                { value: "yes", label: "Aan" },
+                { value: "no", label: "Uit" }
               ]}
             />
           </div>
@@ -690,12 +700,12 @@ export const PimPamPetGame: React.FC<{
                 variant="gold"
                 className="w-full py-4"
                 onClick={() => {
-                  bombDurationRef.current = 20000 + Math.floor(Math.random() * 40000);
+                  bombDurationRef.current = 20000 + cryptoRandomInt(40000);
                   bombElapsedRef.current = 0;
                   setBombExploded(false);
                   setActiveIdx(nextAliveIdx(players, activeIdx));
                   setQuestion(drawQuestion());
-                  setCurrentLetter(letters[Math.floor(Math.random() * letters.length)]);
+                  setCurrentLetter(drawLetter());
                 }}
               >
                 Volgende ronde →
@@ -709,7 +719,7 @@ export const PimPamPetGame: React.FC<{
                 sfx.tap();
                 haptics.medium();
                 setActiveIdx(nextAliveIdx(players, activeIdx));
-                setCurrentLetter(letters[Math.floor(Math.random() * letters.length)]);
+                setCurrentLetter(drawLetter());
               }}
             >
               DOORGEVEN →
@@ -748,6 +758,7 @@ export const PimPamPetGame: React.FC<{
             currentLetter={currentLetter}
             spinTrigger={spinTrigger}
             size={235}
+            pickLetter={() => drawLetter()}
             onRequestSpin={(l) => triggerSpin(l)}
             onSpinFinished={(l) => setCurrentLetter(l)}
           />
@@ -806,7 +817,7 @@ export const PimPamPetGame: React.FC<{
                 onClick={() => {
                   sfx.guessed();
                   setActiveIdx(nextAliveIdx(players, activeIdx));
-                  setCurrentLetter(letters[Math.floor(Math.random() * letters.length)]);
+                  setCurrentLetter(drawLetter());
                   setTimerVal(turnSec);
                 }}
               >
@@ -827,7 +838,7 @@ export const PimPamPetGame: React.FC<{
                     sfx.guessed();
                     setSoloScore((s) => s + 1);
                     setQuestion(drawQuestion());
-                    setCurrentLetter(letters[Math.floor(Math.random() * letters.length)]);
+                    setCurrentLetter(drawLetter());
                   }}
                 >
                   Goed (+1)
@@ -838,7 +849,7 @@ export const PimPamPetGame: React.FC<{
                     sfx.wrong();
                     if (soloSec > 0) setTimerVal((t) => Math.max(0, t - 3));
                     setQuestion(drawQuestion());
-                    setCurrentLetter(letters[Math.floor(Math.random() * letters.length)]);
+                    setCurrentLetter(drawLetter());
                   }}
                 >
                   {soloSec > 0 ? "Pas (-3s)" : "Pas"}

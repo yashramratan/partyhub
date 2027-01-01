@@ -178,14 +178,14 @@ export const OnlineLobbyPanel: React.FC<OnlineLobbyPanelProps> = ({
 
       <div>
         <div className="flex items-center gap-1.5 text-xs font-bold mb-2" style={{ color: "var(--text-muted)" }}>
-          <Users className="w-3.5 h-3.5" /> Verbonden spelers ({room.players.length}/12)
+          <Users className="w-3.5 h-3.5" /> Verbonden spelers ({room.players.length}/24)
         </div>
         {room.players.length === 0 ? (
           <p className="text-xs" style={{ color: "var(--text-muted)" }}>
             Scan de QR-code of vul code <strong>{room.code}</strong> in op {cleanServer}/play
           </p>
         ) : (
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2 max-h-64 overflow-y-auto pr-1">
             {room.players.map((p) => {
               const isHost = p.id === room.hostPlayerId;
               return (

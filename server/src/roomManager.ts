@@ -110,8 +110,8 @@ export class RoomManager {
       return { ok: true, player: existing };
     }
 
-    if (room.players.size >= 12) {
-      return { ok: false, reason: "Deze kamer is vol (max 12 spelers)." };
+    if (room.players.size >= 24) {
+      return { ok: false, reason: "Deze kamer is vol (max 24 spelers)." };
     }
 
     const id = crypto.randomUUID().slice(0, 8);
@@ -207,6 +207,7 @@ export class RoomManager {
       code: room.code,
       hostPlayerId: room.hostPlayerId,
       activeGame: room.activeGame,
+      serverNow: Date.now(),
       players: Array.from(room.players.values()).map((p) => ({
         id: p.id,
         name: p.name,

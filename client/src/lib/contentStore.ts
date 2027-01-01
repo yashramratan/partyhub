@@ -5,6 +5,7 @@ import mostlikelyBuiltIn from "../content/mostlikely.json";
 import pimpampetBuiltIn from "../content/pimpampet.json";
 import wavelengthBuiltIn from "../content/wavelength.json";
 import woordrushBuiltIn from "../content/woordrush.json";
+import packsBuiltIn from "../content/packs.json";
 import tekenraadBuiltIn from "../content/tekenraad.json";
 import schattingenBuiltIn from "../content/schattingen.json";
 import galgjeBuiltIn from "../content/galgje.json";
@@ -191,6 +192,16 @@ export function saveContentStore(data: ContentStoreData): void {
   }
 }
 
+function sharedPackItems(): Array<{ id: string; word: string; category: string }> {
+  return packsBuiltIn.packs.flatMap((pack) =>
+    pack.words.map((word, idx) => ({
+      id: `pk_${pack.id}_${idx}`,
+      word,
+      category: pack.label
+    }))
+  );
+}
+
 export function getBuiltInItems(gameId: "woordrush"): WoordRushItem[];
 export function getBuiltInItems(gameId: "pimpampet"): PimPamPetContentItem[];
 export function getBuiltInItems(gameId: "headsup"): HeadsUpContentItem[];
@@ -205,17 +216,20 @@ export function getBuiltInItems(gameId: GameId): unknown[];
 export function getBuiltInItems(gameId: GameId): unknown[] {
   switch (gameId) {
     case "woordrush":
-      return woordrushBuiltIn.categories.flatMap((cat) =>
-        cat.words.map((word, idx) => ({
-          id: `wr_${cat.id}_${idx}`,
-          word,
-          category: cat.label
-        }))
-      );
+      return [
+        ...woordrushBuiltIn.categories.flatMap((cat) =>
+          cat.words.map((word, idx) => ({
+            id: `wr_${cat.id}_${idx}`,
+            word,
+            category: cat.label
+          }))
+        ),
+        ...sharedPackItems()
+      ];
     case "pimpampet":
       return pimpampetBuiltIn;
     case "headsup":
-      return headsupBuiltIn;
+      return [...headsupBuiltIn, ...sharedPackItems()];
     case "infiltrant":
       return infiltrantBuiltIn;
     case "blufquiz":
@@ -225,11 +239,11 @@ export function getBuiltInItems(gameId: GameId): unknown[] {
     case "wavelength":
       return wavelengthBuiltIn;
     case "tekenraad":
-      return tekenraadBuiltIn;
+      return [...tekenraadBuiltIn, ...sharedPackItems()];
     case "schattingen":
       return schattingenBuiltIn;
     case "galgje":
-      return galgjeBuiltIn;
+      return [...galgjeBuiltIn, ...sharedPackItems()];
     case "mememaker":
       return [];
   }

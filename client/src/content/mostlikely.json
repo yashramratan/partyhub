@@ -60,5 +60,20 @@
   {"id": "ml59", "prompt": "Wie zou het eerst 100 euro uitgeven op een kermis?", "category": "Feest"},
   {"id": "ml60", "prompt": "Wie zou het eerst een politieagent per ongeluk 'mam' of 'pap' noemen?", "category": "Sociaal"},
   {"id": "ml61", "prompt": "Wie zou het eerst een nieuwe sport proberen en er meteen verslaafd aan zijn?", "category": "Avontuur"},
-  {"id": "ml62", "prompt": "Wie zou het eerst zonder paraplu door een stortbui lopen en doen alsof het niks is?", "category": "Chill"}
+  {"id": "ml62", "prompt": "Wie zou het eerst zonder paraplu door een stortbui lopen en doen alsof het niks is?", "category": "Chill"},
+  {"id": "ml_fc01", "prompt": "Wie komt het vaakst te laat op een feestje?", "category": "Familie & Cultuur"},
+  {"id": "ml_fc02", "prompt": "Wie neemt de meeste Tupperware-bakjes eten mee naar huis?", "category": "Familie & Cultuur"},
+  {"id": "ml_fc03", "prompt": "Wie schept als eerste op bij het buffet?", "category": "Familie & Cultuur"},
+  {"id": "ml_fc04", "prompt": "Wie vergeet zijn slippers bij de deur uit te doen?", "category": "Familie & Cultuur"},
+  {"id": "ml_fc05", "prompt": "Wie belt op de verjaardag precies als de dag al bijna voorbij is?", "category": "Familie & Cultuur"},
+  {"id": "ml_fc06", "prompt": "Wie doet het eerst een extra schep sambal op zijn eten en krijgt spijt?", "category": "Familie & Cultuur"},
+  {"id": "ml_fc07", "prompt": "Wie weet als enige alle verjaardagen van alle ooms, tantes en neven?", "category": "Familie & Cultuur"},
+  {"id": "ml_fc08", "prompt": "Wie staat bij een bruiloft als eerste op de dansvloer bij Bollywood-muziek?", "category": "Familie & Cultuur"},
+  {"id": "ml_fc09", "prompt": "Wie heeft de zwaarste koffer terug vanuit Suriname?", "category": "Familie & Cultuur"},
+  {"id": "ml_fc10", "prompt": "Wie geeft nog altijd de beste ongevraagde adviezen aan tafel?", "category": "Familie & Cultuur"},
+  {"id": "ml_fc11", "prompt": "Wie belt een uur lang maar staat al 10 minuten in de gang afscheid te nemen?", "category": "Familie & Cultuur"},
+  {"id": "ml_fc12", "prompt": "Wie eet stiekem de laatste bara of bakabana op zonder het te vragen?", "category": "Familie & Cultuur"},
+  {"id": "ml_fc13", "prompt": "Wie stuurt elke ochtend een goedemorgen-plaatje in de familiegroepsapp?", "category": "Familie & Cultuur"},
+  {"id": "ml_fc14", "prompt": "Wie wil als eerste afdingen op de markt?", "category": "Familie & Cultuur"},
+  {"id": "ml_fc15", "prompt": "Wie kookt altijd genoeg eten voor het hele dorp terwijl er 6 mensen komen?", "category": "Familie & Cultuur"}
 ]
