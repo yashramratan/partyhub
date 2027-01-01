@@ -6,14 +6,17 @@ services:
     pull_policy: build
     container_name: partyhub
     restart: unless-stopped
-    ports:
-      - "3050:3050"
     environment:
       - PORT=3050
       - NODE_ENV=production
     networks:
       - proxy-net
     mem_limit: 256m
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"
 
 networks:
   proxy-net:
